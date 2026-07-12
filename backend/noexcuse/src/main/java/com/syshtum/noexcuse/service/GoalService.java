@@ -1,0 +1,92 @@
+package com.syshtum.noexcuse.service;
+
+import java.util.List;
+
+import com.syshtum.noexcuse.model.user.User;
+import org.springframework.stereotype.Service;
+import com.syshtum.noexcuse.exception.BadRequestException;
+import lombok.RequiredArgsConstructor;
+import java.util.Arrays;
+
+import com.syshtum.noexcuse.dto.CreateCustomGoalRequestDTO;
+import com.syshtum.noexcuse.dto.CreateGoalFromTemplateRequestDTO;
+import com.syshtum.noexcuse.dto.GoalDomainResponseDTO;
+import com.syshtum.noexcuse.dto.GoalResponseDTO;
+import com.syshtum.noexcuse.model.goal.Goal;
+import com.syshtum.noexcuse.model.goal.GoalDifficulty;
+import com.syshtum.noexcuse.model.goal.GoalDomain;
+import com.syshtum.noexcuse.model.goal.GoalTemplate;
+import com.syshtum.noexcuse.repository.goal.GoalRepository;
+import com.syshtum.noexcuse.repository.goal.GoalTemplateRepository;
+
+@Service
+@RequiredArgsConstructor
+public class GoalService {
+
+    private final GoalRepository goalRepository;
+    private final GoalTemplateRepository goalTemplateRepository;
+    public List<GoalDomainResponseDTO> getGoalDomains() {
+        List<GoalDomainResponseDTO> goalDomains = Arrays.stream(GoalDomain.values())
+        .map(domain -> new GoalDomainResponseDTO(
+            domain.getDisplayName(),
+            domain.getImageUrl(),
+            domain.getDescription(),
+            domain.getThemeColor()
+        )).toList();
+
+        if (goalDomains.isEmpty()) {
+            throw new BadRequestException("No goal domains found");
+        }
+        return goalDomains;
+    }
+    public List<GoalTemplate> getGoals(String domain) {
+        GoalDomain goalDomain;
+        try {
+            goalDomain = GoalDomain.valueOf(domain.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid goal domain: " + domain);
+        }
+
+       List<GoalTemplate> goals = goalTemplateRepository.findByDomainAndIsActiveTrue(goalDomain);
+        if (goals.isEmpty()) {
+            throw new BadRequestException("No goals found for domain: " + domain);
+        }
+
+        return goals;
+    }
+
+    public GoalResponseDTO createGoalFromTemplate(User user, CreateGoalFromTemplateRequestDTO request) {
+        // Validate the goalRequestDTO here (e.g., check for null values, valid dates, etc.)
+        Goal goal = new Goal();
+        goal.setUser(user);
+        goal.setTargetDate(request.targetDate());
+        goal.setHoursPerDay(request.hoursPerDay());
+        GoalTemplate goalTemplate = goalTemplateRepository.findById(request.goalTemplateId())
+                                    .orElseThrow(()-> new BadRequestException("Can't Find Goal Template with id: "+ request.goalTemplateId()));
+        goal.setTitle(goalTemplate.getTitle());
+        goal.setDescription(goalTemplate.getDescription());
+        goal.setDomain(goalTemplate.getDomain());
+        goal.setDifficultyLevel(goalTemplate.getDifficultyLevel());
+        goal.setGoalTemplate(goalTemplate);
+
+
+        goalRepository.save(goal);
+        return new GoalResponseDTO(goal);
+
+    }
+
+    public GoalResponseDTO createCustomGoal(User user, CreateCustomGoalRequestDTO request){
+
+        Goal goal = new Goal();
+        goal.setUser(user);
+        goal.setTargetDate(request.targetDate());
+        goal.setTitle(request.title());
+        goal.setHoursPerDay(request.hoursPerDay());
+        goal.setDescription(request.description());
+        goal.setDomain(request.domain());
+        goal.setDifficultyLevel(GoalDifficulty.MEDIUM); // by default medium
+        goalRepository.save(goal);
+        return new GoalResponseDTO(goal);
+
+    }
+}
