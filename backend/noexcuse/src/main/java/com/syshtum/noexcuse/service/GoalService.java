@@ -26,6 +26,7 @@ public class GoalService {
     private final GoalRepository goalRepository;
     private final GoalTemplateRepository goalTemplateRepository;
     public List<GoalDomainResponseDTO> getGoalDomains() {
+        System.out.println("Fetching goal domains from GoalDomain enum");
         List<GoalDomainResponseDTO> goalDomains = Arrays.stream(GoalDomain.values())
         .map(domain -> new GoalDomainResponseDTO(
             domain.getDisplayName(),

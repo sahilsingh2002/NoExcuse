@@ -7,6 +7,7 @@ import com.syshtum.noexcuse.dto.GoalResponseDTO;
 import com.syshtum.noexcuse.service.GoalService;
 
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PathVariable;
 
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,7 @@ public class GoalController {
 
     @GetMapping("/{domain}")
     public ResponseEntity<List<?>> getGoalsByDomain(
-        @RequestParam String domain
+        @PathVariable String domain
     ) {
         return ResponseEntity.ok(goalService.getGoals(domain));
     }

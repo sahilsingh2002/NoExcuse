@@ -1,7 +1,7 @@
 
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ThemeProvider } from "./components/theme-provider"
-import { Login_page, Signup_page, Home_page } from './pages'
+import { Login_page, Signup_page, Home_page, GoalCreation_page } from './pages'
 import './App.css'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useState,useEffect } from 'react'
@@ -72,6 +72,7 @@ function App() {
       <Route path='/login' element={<Login_page/>}/>
       <Route path='/signup' element={<Signup_page/>}/>
       <Route path='/home' element={<Home_page/>}/>
+      <Route path='/goals/create' element={<GoalCreation_page/>}/>
       <Route path='/' element={<Lander/>}/>
 
     </Routes>

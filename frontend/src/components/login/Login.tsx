@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { useForm, SubmitHandler } from "react-hook-form"
 
 type Inputs = {
-  username: string
+  login: string
   password: string
 }
 
@@ -32,17 +32,17 @@ export function Login() {
     watch,
     formState: { errors },
   } = useForm<Inputs>()
-  const onSubmit: SubmitHandler<Inputs> = ({username,password}) =>login_user(username,password);
+  const onSubmit: SubmitHandler<Inputs> = ({login,password}) =>login_user(login,password);
 
   const [showPassword, setShowPassword] = useState(false);
 
-  const login_user = async(username:string, password:string)=>{
+  const login_user = async(login:string, password:string)=>{
     try{
       const result = await axios({
         method: 'post',
         url: '/api/auth/login',
         data: {
-          username,
+          login,
           password,
         },
         withCredentials: true // This enables sending cookies with cross-origin requests
@@ -82,7 +82,7 @@ export function Login() {
                 type="text"
                 placeholder=""
                 required
-                {...register("username")}
+                {...register("login")}
               />
             </div>
             <div className="grid gap-2">
