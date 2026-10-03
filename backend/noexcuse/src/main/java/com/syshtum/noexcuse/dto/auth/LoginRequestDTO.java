@@ -1,4 +1,4 @@
-package com.syshtum.noexcuse.dto;
+package com.syshtum.noexcuse.dto.auth;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

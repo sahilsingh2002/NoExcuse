@@ -1,87 +1,37 @@
-
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ThemeProvider } from "./components/theme-provider"
 import { Login_page, Signup_page, Home_page, GoalCreation_page } from './pages'
 import './App.css'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { useState,useEffect } from 'react'
-import axios from 'axios'
-import { useSelector, useDispatch } from 'react-redux'
+import { useSelector } from 'react-redux'
 import LoadingSpinner from './components/LoadingSpinner'
-
-
+import { RootState } from './redux/store'
+import { UserState } from './redux/slices/userSlice'
 import Lander from './pages/Lander'
-import { changeUser } from './redux/slices/userSlice'
-
-
-
+import { useAuthInit } from './hooks/useAuthInit'
 
 function App() {
-  
-  const dispatch = useDispatch();
 
-  const navigate = useNavigate();
-  const [user, setUser] = useState(false);
-  const [isLoading,setIsLoading] = useState(true);
+  const { isLoading } = useAuthInit();
+  const userdetails = useSelector<RootState, UserState>(state => state.user);
+  const isLoggedIn = userdetails && userdetails.username && userdetails.username.length > 0;
 
-  
-  useEffect(()=>{
-    const handleUser = async () => {
-      const sendreqConfig = {
-        method:"POST",
-        url:'/api/authenticate',
-        withCredentials:true,
-      }
-      try{
-        const result = await axios(sendreqConfig);
-        if(result.data.username && result.data.username.length>0){
-          setUser(true);
-          console.log(result);
-          dispatch(changeUser(result.data));
-        }
-        else{
-          setUser(false);
-        }
-      }
-      catch(err){
-        console.log("error : ",err);
-      }
-      finally{
-        setIsLoading(false);
-      }
-  }
-  handleUser();
-
-
-  },[dispatch]);
-  const userdetails = useSelector(state=>state.user);
-  console.log("user",userdetails);
-  const {pathname} = useLocation();
   return (
     <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
-     {isLoading?(
-       <>
-       <LoadingSpinner/>
-       </>
-     ):(  
-      <>
-    
-       {userdetails.username.length > 0 && <Navigate to="/home" />}
-          {(!(userdetails.username.length > 0)) && (pathname !== '/login' && pathname !== '/signup') && <Navigate to="/login" />}
-    <Routes>
-      <Route path='/login' element={<Login_page/>}/>
-      <Route path='/signup' element={<Signup_page/>}/>
-      <Route path='/home' element={<Home_page/>}/>
-      <Route path='/goals/create' element={<GoalCreation_page/>}/>
-      <Route path='/' element={<Lander/>}/>
+      {isLoading ? (
+        <LoadingSpinner />
+      ) : (
+        <Routes>
+          {/* Public / Auth Routes (Redirect to home if already logged in) */}
+          <Route path='/login' element={isLoggedIn ? <Navigate to="/home" replace /> : <Login_page />} />
+          <Route path='/signup' element={isLoggedIn ? <Navigate to="/home" replace /> : <Signup_page />} />
+          <Route path='/' element={<Lander />} />
 
-    </Routes>
-    </>
-    )
-    }
+          {/* Protected Routes (Redirect to login if NOT logged in) */}
+          <Route path='/home' element={isLoggedIn ? <Home_page /> : <Navigate to="/login" replace />} />
+          <Route path='/goals/create' element={isLoggedIn ? <GoalCreation_page /> : <Navigate to="/login" replace />} />
+        </Routes>
+      )}
     </ThemeProvider>
-      
-  )
+  );
 }
-
 export default App

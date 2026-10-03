@@ -1,4 +1,4 @@
-package com.syshtum.noexcuse.dto;
+package com.syshtum.noexcuse.dto.goal;
 
 import java.time.LocalDate;
 
@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 
 public record CreateGoalFromTemplateRequestDTO(
     Long goalTemplateId,
+    String customDescription,
 
     @FutureOrPresent(message = "Target date must be in the future or present")
     LocalDate targetDate,

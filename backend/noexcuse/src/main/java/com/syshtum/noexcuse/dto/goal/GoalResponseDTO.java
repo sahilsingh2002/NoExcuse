@@ -1,4 +1,4 @@
-package com.syshtum.noexcuse.dto;
+package com.syshtum.noexcuse.dto.goal;
 
 import com.syshtum.noexcuse.model.goal.Goal;
 import com.syshtum.noexcuse.model.goal.GoalDifficulty;
@@ -21,6 +21,7 @@ public class GoalResponseDTO {
     private Long id;
     private String title;
     private String description;
+    private String customDescription;
     private LocalDate targetDate;
     private Integer hoursPerDay;
     private GoalDomain domain;
@@ -33,10 +34,13 @@ public class GoalResponseDTO {
         this.id = goal.getId();
         this.title = goal.getTitle();
         this.description = goal.getDescription();
+        this.customDescription = goal.getCustomDescription();
         this.targetDate = goal.getTargetDate();
         this.status = goal.getStatus();
         this.createdAt = goal.getCreatedAt();
-        this.difficultyLevel = goal.getGoalTemplate().getDifficultyLevel();
+        this.difficultyLevel = goal.getDifficultyLevel(); // Get difficulty directly from goal
         this.userId = goal.getUser().getId();
-    } // TODO: this will have a template, I will need to get difficulty from template, and serve in difficulty level.
+        this.domain = goal.getDomain();
+        this.hoursPerDay = goal.getHoursPerDay();
+    }
 }

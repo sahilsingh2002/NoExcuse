@@ -1,7 +1,8 @@
 package com.syshtum.noexcuse.service;
 
-import com.syshtum.noexcuse.dto.RegisterRequestDTO;
+import com.syshtum.noexcuse.dto.auth.RegisterRequestDTO;
 import com.syshtum.noexcuse.model.user.User;
+import com.syshtum.noexcuse.model.user.UserRole;
 import com.syshtum.noexcuse.repository.user.UserRepository;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -11,7 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
-@RequiredArgsConstructor // this ensures any bean required is made first and injected here
+@RequiredArgsConstructor // this ensures that any bean required is made first and injected here
 public class UserService {
 
     private final UserRepository userRepository;
@@ -30,8 +31,6 @@ public class UserService {
             throw new IllegalArgumentException("Email Already Exists!");
         } else if (existsByUsername(registerDTO.getUsername())) {
             throw new IllegalArgumentException("Username Already Exists!");
-        } else if (existsByEmail(registerDTO.getEmail())) {
-            throw new IllegalArgumentException("Email Already Exists!");
         }
 
         String encodedPass = passwordEncoder.encode(registerDTO.getPassword());
@@ -40,6 +39,7 @@ public class UserService {
             .email(registerDTO.getEmail())
             .username(registerDTO.getUsername())
             .passwordHash(encodedPass)
+            .role(UserRole.USER)
             .build();
         return userRepository.save(user);
     }

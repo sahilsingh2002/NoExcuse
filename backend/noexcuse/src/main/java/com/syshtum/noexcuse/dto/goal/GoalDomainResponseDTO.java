@@ -1,4 +1,4 @@
-package com.syshtum.noexcuse.dto;
+package com.syshtum.noexcuse.dto.goal;
 
 public record GoalDomainResponseDTO(
     String displayName,

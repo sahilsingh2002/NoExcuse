@@ -1,4 +1,4 @@
-package com.syshtum.noexcuse.dto;
+package com.syshtum.noexcuse.dto.goal;
 
 import com.syshtum.noexcuse.model.goal.GoalDomain;
 import jakarta.validation.constraints.*;

@@ -1,5 +1,6 @@
 package com.syshtum.noexcuse.model.goal;
 
+import com.syshtum.noexcuse.model.roadmap.Roadmap;
 import com.syshtum.noexcuse.model.user.User;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Max;
@@ -32,6 +33,9 @@ public class Goal {
     @Column(nullable = false, length = 1000)
     private String description;
 
+    @Column(name = "custom_description", nullable = true, length = 1000)
+    private String customDescription;
+
     @Column(name = "target_date", nullable = false)
     private LocalDate targetDate;
 
@@ -48,12 +52,19 @@ public class Goal {
 
     @Column(name = "domain", nullable = false)
     private GoalDomain domain;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "goal_template_id", nullable = false)
+    
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "goal_template_id", nullable = true)
     private GoalTemplate goalTemplate;
+
+    @OneToOne (mappedBy = "goal", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Roadmap roadmap;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false) // fetchtype is used to determine if this would be eager or lazy loaded when an entry of goal is loaded
     @JoinColumn(name = "user_id", nullable = false)
@@ -65,5 +76,10 @@ public class Goal {
             status = GoalStatus.ACTIVE;
         }
         createdAt = LocalDateTime.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
     }
 }

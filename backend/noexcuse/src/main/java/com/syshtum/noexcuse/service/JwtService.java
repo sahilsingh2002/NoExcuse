@@ -27,4 +27,25 @@ public class JwtService {
             .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes()))
             .compact();
     } // this becomes {sub: user.getEmail(), iat: ..., exp: ...} and is signed with the secret key
+
+    public String extractUsername(String token) {
+        return Jwts.parserBuilder() //I want to read a JWT
+                    .setSigningKey(Keys.hmacShaKeyFor(jwtSecret.getBytes()))// Use this secret to read JWT
+                    .build() 
+                    .parseClaimsJws(token)//verify payload
+                    .getBody()
+                    .getSubject();   
+    }
+    public boolean validateToken(String token) {
+        try {
+            Jwts.parserBuilder()
+                    .setSigningKey(Keys.hmacShaKeyFor(jwtSecret.getBytes()))
+                    .build()
+                    .parseClaimsJws(token);
+    
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
 }

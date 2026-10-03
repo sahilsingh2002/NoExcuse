@@ -56,7 +56,8 @@ public class GoalTemplate {
     @Column(nullable = false)
     private boolean isActive;
 
-    @Column(nullable = true)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "difficulty_level", nullable = true)
     private GoalDifficulty difficultyLevel;
 
     @CreationTimestamp

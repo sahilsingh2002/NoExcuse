@@ -1,8 +1,5 @@
 package com.syshtum.noexcuse.controller;
 
-import com.syshtum.noexcuse.dto.LoginRequestDTO;
-import com.syshtum.noexcuse.dto.RegisterRequestDTO;
-import com.syshtum.noexcuse.dto.UserResponseDTO;
 import com.syshtum.noexcuse.mapper.UserMapper;
 import com.syshtum.noexcuse.model.user.User;
 import com.syshtum.noexcuse.service.JwtService;
@@ -19,6 +16,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import com.syshtum.noexcuse.annotation.PublicEndpoint;
+import com.syshtum.noexcuse.dto.auth.LoginRequestDTO;
+import com.syshtum.noexcuse.dto.auth.RegisterRequestDTO;
+import com.syshtum.noexcuse.dto.auth.UserResponseDTO;
 
 @RestController
 @RequiredArgsConstructor
@@ -30,6 +31,7 @@ public class AuthController {
     private final JwtService jwtService;
 
     @PostMapping("/login")
+    @PublicEndpoint
     public ResponseEntity<UserResponseDTO> loginUser(
         @Valid @RequestBody LoginRequestDTO loginRequest
     ) {
@@ -56,7 +58,7 @@ public class AuthController {
             .httpOnly(true)
             .secure(false)
             .path("/")
-            .maxAge(24 * 60 * 60) // 1 day
+            .maxAge(60 * 60 * 24) // 1 day
             .sameSite("Lax")
             .build();
         return ResponseEntity.ok()
@@ -65,6 +67,7 @@ public class AuthController {
     }
 
     @PostMapping("/signup")
+    @PublicEndpoint
     public ResponseEntity<UserResponseDTO> signup(
         @RequestBody RegisterRequestDTO registerDTO
     ) {
@@ -77,6 +80,7 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
+    @PublicEndpoint
     public ResponseEntity<String> forgotPassword(@RequestBody String email) {
         // TODO: Implement forgot password logic
         // This would typically:
@@ -91,6 +95,7 @@ public class AuthController {
     }
 
     @PostMapping("/username")
+    @PublicEndpoint
     public ResponseEntity<String> searchUsername(@RequestBody String username) {
         boolean present = userService.existsByUsername(username);
         if (present) {
@@ -98,5 +103,14 @@ public class AuthController {
         } else {
             return ResponseEntity.ok().body("User not found");
         }
+    }
+
+    @PostMapping("/authenticate")
+    public ResponseEntity<?> authenticate(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Not authenticated");
+        }
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(UserMapper.toResponseDTO(user));
     }
 }

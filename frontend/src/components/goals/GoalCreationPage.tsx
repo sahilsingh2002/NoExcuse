@@ -5,8 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { createCustomGoal, createGoalFromTemplate, fetchGoalDomains, fetchGoalTemplatesByDomain, type GoalDomainOption, type GoalTemplate } from '@/lib/goals';
-
 const today = new Date().toISOString().split('T')[0];
 
 function GoalCreationPage() {
@@ -18,10 +24,12 @@ function GoalCreationPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [customDomain, setCustomDomain] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [customMode, setCustomMode] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customDescription, setCustomDescription] = useState('');
+  const [userCustomDescription, setUserCustomDescription] = useState('');
   const [hoursPerDay, setHoursPerDay] = useState(1);
   const [targetDate, setTargetDate] = useState(today);
 
@@ -32,9 +40,11 @@ function GoalCreationPage() {
         setDomains(data);
         if (data.length > 0) {
           setSelectedDomain(data[0].displayName.toUpperCase());
+          setCustomDomain(data[0].displayName.toUpperCase());
         }
       } catch (err) {
         setError('Unable to load goal domains right now.');
+        console.log('Error fetching goal domains:', err);
       } finally {
         setLoading(false);
       }
@@ -74,10 +84,23 @@ function GoalCreationPage() {
 
     try {
       if (customMode) {
+        if (!customTitle || !customTitle.trim() || !customDescription || !customDescription.trim()) {
+          throw new Error('Please fill in all fields');
+        }
+        if (hoursPerDay < 1 || hoursPerDay > 24) {
+          throw new Error('Hours per day must be between 1 and 24');
+        }
+        // Additional targetDate validation - should not be in the past
+        const selectedDate = new Date(targetDate);
+        const todayDate = new Date(today);
+        if (selectedDate < todayDate) {
+          throw new Error('Target date cannot be in the past');
+        }
         await createCustomGoal({
           title: customTitle,
           description: customDescription,
-          domain: selectedDomain.toUpperCase(),
+          customDescription: userCustomDescription,
+          domain: customDomain,
           targetDate,
           hoursPerDay,
         });
@@ -85,56 +108,76 @@ function GoalCreationPage() {
         if (!selectedTemplateId) {
           throw new Error('Please choose a goal template.');
         }
-        await createGoalFromTemplate(selectedTemplateId, targetDate, hoursPerDay);
+        await createGoalFromTemplate(selectedTemplateId, targetDate, hoursPerDay, userCustomDescription);
       }
 
       setSuccess('Goal created successfully.');
+      // Reset form fields for next goal creation
+      setCustomTitle('');
+      setCustomDescription('');
+      setUserCustomDescription('');
+      setHoursPerDay(1);
+      setTargetDate(today);
+      setSelectedTemplateId(null);
+      setCustomMode(false);
       setTimeout(() => navigate('/home'), 900);
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || 'Unable to create goal.');
+      console.log('Error creating goal:', err);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.12),_transparent_55%)] p-4 sm:p-8">
-      <div className="mx-auto max-w-6xl">
-        <Button variant="ghost" onClick={() => navigate('/home')} className="mb-6">
+    <div className="min-h-screen bg-background p-4 sm:p-8 relative">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_10%,hsl(var(--primary)/0.06),transparent_50%),radial-gradient(circle_at_70%_80%,hsl(var(--accent)/0.04),transparent_50%)] pointer-events-none" />
+      <div className="mx-auto max-w-6xl relative z-10">
+        <Button variant="ghost" onClick={() => navigate('/home')} className="mb-6 hover:bg-secondary">
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to home
         </Button>
 
         <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <Card className="border-none shadow-xl shadow-slate-950/10 dark:bg-slate-900/80">
+          <Card className="border border-border bg-card shadow-sm">
             <CardHeader>
-              <div className="flex items-center gap-2 text-sm font-medium text-sky-600">
+              <div className="flex items-center gap-2 text-sm font-semibold text-primary">
                 <Sparkles className="h-4 w-4" />
                 Create a new goal
               </div>
-              <CardTitle className="text-3xl">Turn your ambitions into a focused plan</CardTitle>
-              <CardDescription>
+              <CardTitle className="text-3xl font-heading tracking-tight">Turn your ambitions into a focused plan</CardTitle>
+              <CardDescription className="text-muted-foreground">
                 Choose a domain, pick a template, and turn it into a goal with a target date and time investment.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="grid gap-3 sm:grid-cols-2">
-                {domains.map((domain) => {
-                  const isActive = selectedDomain === domain.displayName.toUpperCase();
-                  return (
-                    <button
-                      key={domain.displayName}
-                      type="button"
-                      onClick={() => {
-                        setSelectedDomain(domain.displayName.toUpperCase());
-                        setCustomMode(false);
-                      }}
-                      className={`rounded-2xl border p-4 text-left transition ${isActive ? 'border-sky-500 bg-sky-500/10 shadow-sm' : 'border-slate-200 bg-white/70 hover:border-sky-300 dark:border-slate-700 dark:bg-slate-800/70'}`}
-                    >
-                      <div className="font-semibold">{domain.displayName}</div>
-                      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{domain.description}</p>
-                    </button>
-                  );
-                })}
+                {domains.length > 0 ? (
+                  domains.map((domain) => {
+                    const isActive = selectedDomain === domain.displayName.toUpperCase();
+                    return (
+                      <button
+                        key={domain.displayName}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDomain(domain.displayName.toUpperCase());
+                          setCustomMode(false);
+                        }}
+                        className={`rounded-2xl border p-4 text-left transition ${isActive ? 'border-primary bg-primary/10 shadow-sm' : 'border-border bg-secondary/50 hover:border-primary/50'}`}
+                      >
+                        <div className="font-semibold text-foreground">{domain.displayName}</div>
+                        <p className="mt-1 text-sm text-muted-foreground">{domain.description}</p>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="col-span-2 text-center py-8">
+                    {error ? (
+                      <p className="text-destructive">Unable to load goal domains</p>
+                    ) : (
+                      <p className="text-muted-foreground">No goal domains available</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -147,7 +190,7 @@ function GoalCreationPage() {
               </div>
 
               {loading ? (
-                <div className="flex items-center gap-2 text-sm text-slate-500">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" /> Loading templates...
                 </div>
               ) : !customMode && templates.length > 0 ? (
@@ -157,14 +200,14 @@ function GoalCreationPage() {
                       key={template.id}
                       type="button"
                       onClick={() => setSelectedTemplateId(template.id)}
-                      className={`w-full rounded-2xl border p-4 text-left transition ${selectedTemplateId === template.id ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-200 bg-white/80 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/70'}`}
+                      className={`w-full rounded-2xl border p-4 text-left transition ${selectedTemplateId === template.id ? 'border-success bg-success/10' : 'border-border bg-secondary/30 hover:border-border/80'}`}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <div className="font-semibold">{template.title}</div>
-                          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{template.description}</p>
+                          <div className="font-semibold text-foreground">{template.title}</div>
+                          <p className="mt-1 text-sm text-muted-foreground">{template.description}</p>
                         </div>
-                        {selectedTemplateId === template.id && <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
+                        {selectedTemplateId === template.id && <CheckCircle2 className="h-5 w-5 text-success" />}
                       </div>
                     </button>
                   ))}
@@ -179,19 +222,34 @@ function GoalCreationPage() {
                     <Label htmlFor="custom-description">Goal description</Label>
                     <Input id="custom-description" value={customDescription} onChange={(e) => setCustomDescription(e.target.value)} placeholder="What do you want to achieve?" />
                   </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="custom-domain">Domain</Label>
+                    <Select value={customDomain} onValueChange={setCustomDomain}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select a domain" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {domains.map((domain) => (
+                          <SelectItem key={domain.displayName} value={domain.displayName.toUpperCase()}>
+                            {domain.displayName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-sm text-slate-500 dark:border-slate-700">
+                <div className="rounded-2xl border border-dashed border-border p-6 text-sm text-muted-foreground">
                   No templates are available for this domain yet.
                 </div>
               )}
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-xl shadow-slate-950/10 dark:bg-slate-900/80">
+          <Card className="border border-border bg-card shadow-sm h-fit">
             <CardHeader>
-              <CardTitle className="text-2xl">Goal details</CardTitle>
-              <CardDescription>Set the cadence and timeline so the goal feels actionable.</CardDescription>
+              <CardTitle className="text-2xl font-heading tracking-tight">Goal details</CardTitle>
+              <CardDescription className="text-muted-foreground">Set the cadence and timeline so the goal feels actionable.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="grid gap-2">
@@ -202,18 +260,26 @@ function GoalCreationPage() {
                 <Label htmlFor="hours-per-day">Hours per day</Label>
                 <Input id="hours-per-day" type="number" min="1" max="24" value={hoursPerDay} onChange={(e) => setHoursPerDay(Number(e.target.value))} />
               </div>
+              <div className="grid gap-2">
+                <Label htmlFor="user-custom-description">Custom Targets / Schedule</Label>
+                <Input id="user-custom-description" value={userCustomDescription} onChange={(e) => setUserCustomDescription(e.target.value)} placeholder="What are your major targets or schedule?" />
+              </div>
 
               {selectedDomainMeta && (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm dark:border-slate-700 dark:bg-slate-800/70">
-                  <div className="font-semibold">{selectedDomainMeta.displayName}</div>
-                  <p className="mt-1 text-slate-500 dark:text-slate-400">{selectedDomainMeta.description}</p>
+                <div className="rounded-2xl border border-border bg-secondary/50 p-4 text-sm">
+                  <div className="font-semibold text-foreground">{selectedDomainMeta.displayName}</div>
+                  <p className="mt-1 text-muted-foreground">{selectedDomainMeta.description}</p>
                 </div>
               )}
 
-              {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">{error}</div>}
-              {success && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-600">{success}</div>}
+              {error && <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+              {success && <div className="rounded-xl border border-success/20 bg-success/10 p-3 text-sm text-success">{success}</div>}
 
-              <Button className="w-full" onClick={handleSubmit} disabled={submitting || (!customMode && !selectedTemplateId) || (customMode && (!customTitle || !customDescription))}>
+              <Button 
+                className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground transition-all duration-300 rounded-full mt-4" 
+                onClick={handleSubmit} 
+                disabled={submitting}
+              >
                 {submitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</> : 'Create goal'}
               </Button>
             </CardContent>

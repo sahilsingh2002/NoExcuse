@@ -8,10 +8,10 @@ import com.syshtum.noexcuse.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import java.util.Arrays;
 
-import com.syshtum.noexcuse.dto.CreateCustomGoalRequestDTO;
-import com.syshtum.noexcuse.dto.CreateGoalFromTemplateRequestDTO;
-import com.syshtum.noexcuse.dto.GoalDomainResponseDTO;
-import com.syshtum.noexcuse.dto.GoalResponseDTO;
+import com.syshtum.noexcuse.dto.goal.CreateCustomGoalRequestDTO;
+import com.syshtum.noexcuse.dto.goal.CreateGoalFromTemplateRequestDTO;
+import com.syshtum.noexcuse.dto.goal.GoalDomainResponseDTO;
+import com.syshtum.noexcuse.dto.goal.GoalResponseDTO;
 import com.syshtum.noexcuse.model.goal.Goal;
 import com.syshtum.noexcuse.model.goal.GoalDifficulty;
 import com.syshtum.noexcuse.model.goal.GoalDomain;
@@ -43,9 +43,10 @@ public class GoalService {
     public List<GoalTemplate> getGoals(String domain) {
         GoalDomain goalDomain;
         try {
-            goalDomain = GoalDomain.valueOf(domain.toUpperCase());
+            String formattedDomain = domain.toUpperCase().replace(" ", "_").replace("-", "_");
+            goalDomain = GoalDomain.valueOf(formattedDomain);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid goal domain: " + domain);
+            throw new BadRequestException("Invalid goal domain: " + domain.toUpperCase());
         }
 
        List<GoalTemplate> goals = goalTemplateRepository.findByDomainAndIsActiveTrue(goalDomain);
@@ -62,6 +63,7 @@ public class GoalService {
         goal.setUser(user);
         goal.setTargetDate(request.targetDate());
         goal.setHoursPerDay(request.hoursPerDay());
+        goal.setCustomDescription(request.customDescription());
         GoalTemplate goalTemplate = goalTemplateRepository.findById(request.goalTemplateId())
                                     .orElseThrow(()-> new BadRequestException("Can't Find Goal Template with id: "+ request.goalTemplateId()));
         goal.setTitle(goalTemplate.getTitle());
@@ -83,11 +85,17 @@ public class GoalService {
         goal.setTargetDate(request.targetDate());
         goal.setTitle(request.title());
         goal.setHoursPerDay(request.hoursPerDay());
+        goal.setCustomDescription(request.customDescription());
         goal.setDescription(request.description());
         goal.setDomain(request.domain());
         goal.setDifficultyLevel(GoalDifficulty.MEDIUM); // by default medium
+        goal.setGoalTemplate(null); // Custom goals don't have a template
         goalRepository.save(goal);
         return new GoalResponseDTO(goal);
 
+    }
+    public List<GoalResponseDTO> getUserGoals(User user) {
+        List<Goal> userGoals = goalRepository.findByUserId(user.getId());
+        return userGoals.stream().map(GoalResponseDTO::new).toList();
     }
 }

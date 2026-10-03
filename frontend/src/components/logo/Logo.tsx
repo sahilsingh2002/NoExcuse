@@ -1,17 +1,16 @@
-import React from 'react'
-import {cn} from '@/lib/utils';
+import { Zap } from 'lucide-react';
 
-const IMAGES = {
-    icon : new URL('../../assets/Workflowy_icon.png', import.meta.url).href
-  }
-  
 function Logo() {
   return (
-    <div id='LogoID' className='hidden md:flex items-center  gap-x-2'>
-        <img src={IMAGES.icon} className='w-[40px] h-[40px]' alt="Icon" />
-        <p className={cn("font-semibold")}>Workflowy</p>
+    <div id="LogoID" className="hidden md:flex items-center gap-x-2.5">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 shadow-lg shadow-indigo-500/20">
+        <Zap className="h-4 w-4 text-white" />
+      </div>
+      <span className="font-heading font-bold text-lg text-gradient">
+        NoExcuse
+      </span>
     </div>
-  )
+  );
 }
 
-export default Logo
+export default Logo;

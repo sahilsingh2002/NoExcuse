@@ -1,9 +1,9 @@
 package com.syshtum.noexcuse.mapper;
 
-import com.syshtum.noexcuse.dto.LoginRequestDTO;
-import com.syshtum.noexcuse.dto.LoginResponseDTO;
-import com.syshtum.noexcuse.dto.RegisterRequestDTO;
-import com.syshtum.noexcuse.dto.UserResponseDTO;
+import com.syshtum.noexcuse.dto.auth.LoginRequestDTO;
+import com.syshtum.noexcuse.dto.auth.LoginResponseDTO;
+import com.syshtum.noexcuse.dto.auth.RegisterRequestDTO;
+import com.syshtum.noexcuse.dto.auth.UserResponseDTO;
 import com.syshtum.noexcuse.model.user.User;
 import org.springframework.stereotype.Component;
 
