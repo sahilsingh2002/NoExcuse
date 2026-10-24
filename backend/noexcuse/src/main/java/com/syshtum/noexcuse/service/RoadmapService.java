@@ -37,7 +37,7 @@ public class RoadmapService {
         int index = 0;
         for (CreateRoadmapRequestDTO.LearningUnitInput topic : requestDTO.getTopics()) {
             LearningUnit learningUnit = topic.toLearningUnit();
-            learningUnit.setRoadmap(roadmap);
+            roadmap.addLearningUnit(learningUnit);
             learningUnit.setOrderIndex(index++);
             learningUnitRepository.save(learningUnit);
         }
