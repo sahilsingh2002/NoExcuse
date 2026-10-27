@@ -68,7 +68,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [useMockData, setUseMockData] = useState(false);
   const [selectedGoalId, setSelectedGoalId] = useState<number>(1);
-  const [tasks, setTasks] = useState<TaskResponseDTO[]>(DEMO_TASKS);
+  const [tasks, setTasks] = useState<TaskResponseDTO[]>([]);
 
   useEffect(() => {
     const loadGoals = async () => {
@@ -77,13 +77,9 @@ export default function Home() {
         setRealGoals(data);
         if (data.length > 0) {
           setSelectedGoalId(data[0].id);
-          setUseMockData(false);
-        } else {
-          setUseMockData(true);
         }
       } catch (err) {
         console.warn("Unable to load goals from backend:", err);
-        setUseMockData(true);
       } finally {
         setLoading(false);
       }
@@ -92,44 +88,44 @@ export default function Home() {
     loadGoals();
   }, []);
 
-  // Sync tasks from backend roadmap when selected goal changes
   useEffect(() => {
     if (useMockData) {
       setTasks(DEMO_TASKS);
       return;
     }
-    if (!selectedGoalId) return;
 
-    let isMounted = true;
-    const loadRoadmapTasks = async () => {
+    if (!selectedGoalId) {
+      setTasks([]);
+      return;
+    }
+
+    const loadGoalTasks = async () => {
       try {
         const roadmap = await fetchRoadmapByGoalId(selectedGoalId);
-        if (isMounted) {
-          if (roadmap && roadmap.units && roadmap.units.length > 0) {
-            const allTasks = roadmap.units.flatMap((u) => u.tasks || []);
-            setTasks(allTasks);
-          } else {
-            setTasks([]);
-          }
+        if (roadmap && roadmap.units) {
+          const allTasks = roadmap.units.flatMap(u => u.tasks || []);
+          setTasks(allTasks);
+        } else {
+          setTasks([]);
         }
       } catch (err) {
-        console.warn("Could not load tasks for selected goal:", err);
+        console.warn("Could not fetch tasks for active goal:", err);
+        setTasks([]);
       }
     };
 
-    loadRoadmapTasks();
-    return () => {
-      isMounted = false;
-    };
+    loadGoalTasks();
   }, [selectedGoalId, useMockData]);
 
   const handleTaskStatusChange = async (taskId: number, newStatus: TaskStatus) => {
+    const prevTasks = tasks;
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
     if (!useMockData) {
       try {
         await updateTaskStatus(taskId, newStatus);
       } catch (err) {
         console.error("Failed to update task status in backend:", err);
+        setTasks(prevTasks);
       }
     }
   };

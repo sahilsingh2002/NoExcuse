@@ -9,23 +9,20 @@ export const useAuthInit = () => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(true);
 
-  // 1. Global Axios Interceptor to catch 401 anywhere in the app
+  // 1. Global Axios Interceptor to catch 401/403 anywhere in the app
   useEffect(() => {
     const interceptor = axios.interceptors.response.use(
       (response) => response,
       (error) => {
-        const url = error.config?.url || '';
-        // Skip auth probe/login endpoints to avoid infinite redirect loops
-        if (url.includes('/api/auth/authenticate') || url.includes('/api/auth/login')) {
-          return Promise.reject(error);
-        }
-
-        if (error.response && error.response.status === 401) {
-          // Clear user from Redux state
-          dispatch(changeUser({ username: "", email: "", name: "" }));
-          // Redirect to login page only if not already on an auth page
-          if (window.location.pathname !== '/login' && window.location.pathname !== '/signup') {
-            navigate('/login');
+        if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+          const isAuthCheck = error.config?.url?.includes('/api/auth/authenticate');
+          if (!isAuthCheck) {
+            // Clear user from Redux state
+            dispatch(changeUser({ username: "", email: "", name: "" }));
+            // Redirect to login page if not already on public/auth routes
+            if (window.location.pathname !== '/login' && window.location.pathname !== '/signup' && window.location.pathname !== '/') {
+              navigate('/login');
+            }
           }
         }
         return Promise.reject(error);
