@@ -1,3 +1,12 @@
+
+
+
+
+
+
+
+
+
 package com.syshtum.noexcuse.service;
 
 import java.util.List;
@@ -55,6 +64,11 @@ public class GoalService {
         }
 
         return goals;
+    }
+    public GoalResponseDTO getGoalById(Long id){
+        Goal goal = goalRepository.findById(id)
+        .orElseThrow(()-> new BadRequestException("Can't Find Goal with id: "+ id));
+        return new GoalResponseDTO(goal);
     }
 
     public GoalResponseDTO createGoalFromTemplate(User user, CreateGoalFromTemplateRequestDTO request) {

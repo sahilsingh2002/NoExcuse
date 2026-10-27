@@ -13,7 +13,6 @@ import com.syshtum.noexcuse.model.goal.Goal;
 import com.syshtum.noexcuse.model.user.User;
 import com.syshtum.noexcuse.dto.roadmap.CreateRoadmapRequestDTO;
 import com.syshtum.noexcuse.exception.BadRequestException;
-
 @Service
 @RequiredArgsConstructor
 public class RoadmapService {
@@ -36,6 +35,7 @@ public class RoadmapService {
 
         int index = 0;
         for (CreateRoadmapRequestDTO.LearningUnitInput topic : requestDTO.getTopics()) {
+
             LearningUnit learningUnit = topic.toLearningUnit();
             roadmap.addLearningUnit(learningUnit);
             learningUnit.setOrderIndex(index++);

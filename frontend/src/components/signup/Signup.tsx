@@ -3,8 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { FaRegEye, FaRegEyeSlash, FaGithub } from "react-icons/fa";
 import axios from 'axios';
-import { useDispatch } from "react-redux";
-import { changeUser } from '../../redux/slices/userSlice';
 import { Zap, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import {
   Card,
@@ -19,7 +17,6 @@ import './signup.css';
 import { useForm, SubmitHandler } from "react-hook-form";
 
 export function Signup() {
-  const dispatch = useDispatch();
   const navigate = useNavigate();
   type Inputs = {
     username: string;
@@ -75,11 +72,11 @@ export function Signup() {
             console.log(result);
             setIsUnique(true);
             setIsValid(result.data.message);
-          } catch (err) {
+          } catch (err: any) {
             console.log("Error checking username uniqueness:", err);
-            const error = err.response.data;
+            const error = err?.response?.data;
             setIsUnique(false);
-            setIsValid(error.message);
+            setIsValid(error?.message || "Username already taken");
           }
         }, 3000)
       );
@@ -110,8 +107,8 @@ export function Signup() {
       const result = await axios(sendreqConfig);
       console.log(result);
       navigate("/home");
-    } catch (err) {
-      const error = err.response.data;
+    } catch (err: any) {
+      const error = err?.response?.data;
       console.log(error);
     }
   };
@@ -119,8 +116,7 @@ export function Signup() {
   const {
     register,
     handleSubmit,
-    watch,
-    formState: { errors, isValid: isFormValid }
+    formState: { isValid: isFormValid }
   } = useForm<Inputs>();
   const onSubmit: SubmitHandler<Inputs> = (data) => { signup_user(data); };
 

@@ -1,14 +1,27 @@
 import { useEffect, useState } from "react";
 import { Button } from "../ui/button";
-import { PlusCircle, Zap, Activity, BookOpen, Dumbbell, Languages, Briefcase, Target, Clock, Calendar } from "lucide-react";
+import { 
+  PlusCircle, 
+  Zap, 
+  Activity, 
+  Briefcase, 
+  Target, 
+  Clock, 
+  Calendar, 
+  ChevronRight,
+  Sparkles,
+  CheckCircle2
+} from "lucide-react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { fetchUserGoals, GoalResponseDTO } from "@/lib/goals";
 import type { RootState } from "@/redux/store";
-import { TaskCard, Task } from "../dashboard/TaskCard";
+import { TaskCard } from "../dashboard/TaskCard";
 import { ProgressRing } from "../dashboard/ProgressRing";
 import { StreakCard } from "../dashboard/StreakCard";
 import { RecommendationCard } from "../dashboard/RecommendationCard";
+import { TaskResponseDTO, TaskStatus, DEMO_TASKS, updateTaskStatus } from "@/lib/tasks";
+import { fetchRoadmapByGoalId } from "@/lib/roadmap";
 
 const IMAGES = {
   empty: new URL("../../assets/home/empty.png", import.meta.url).href,
@@ -45,13 +58,7 @@ const getDomainBadge = (domain?: string) => {
 const MOCK_GOALS = [
   { id: 1, title: "Crack Java Backend Interviews", description: "Master core Java, Spring Boot, and Microservices architecture.", domain: "Interview_Prep", hoursPerDay: 3, status: "ACTIVE", difficultyLevel: "HARD", targetDate: "2026-12-31" },
   { id: 2, title: "Learn React Internals", description: "Deep dive into React fiber, hooks architecture, and performance optimization.", domain: "Learn_Technology", hoursPerDay: 1.5, status: "ACTIVE", difficultyLevel: "MEDIUM", targetDate: "2026-11-15" }
-] as any; // Cast as any to bypass strict GoalResponseDTO for mock
-
-const MOCK_TASKS: Task[] = [
-  { id: "1", title: "Review Java Memory Model", estimatedHours: 1, domain: "Interview_Prep", isCompleted: false, priority: "high" },
-  { id: "2", title: "Complete 2 LeetCode Mediums", estimatedHours: 1.5, domain: "Interview_Prep", isCompleted: false, priority: "high" },
-  { id: "3", title: "Read Chapter 4 of System Design", estimatedHours: 1, domain: "Interview_Prep", isCompleted: true, priority: "medium" },
-];
+] as any;
 
 export default function Home() {
   const user = useSelector((state: RootState) => state.user);
@@ -59,18 +66,24 @@ export default function Home() {
 
   const [realGoals, setRealGoals] = useState<GoalResponseDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [useMockData, setUseMockData] = useState(true);
-  const [tasks, setTasks] = useState<Task[]>(MOCK_TASKS);
+  const [useMockData, setUseMockData] = useState(false);
+  const [selectedGoalId, setSelectedGoalId] = useState<number>(1);
+  const [tasks, setTasks] = useState<TaskResponseDTO[]>(DEMO_TASKS);
 
   useEffect(() => {
     const loadGoals = async () => {
       try {
         const data = await fetchUserGoals();
         setRealGoals(data);
+        if (data.length > 0) {
+          setSelectedGoalId(data[0].id);
+          setUseMockData(false);
+        } else {
+          setUseMockData(true);
+        }
       } catch (err) {
-        console.error(err);
-        setError("Unable to load goals");
+        console.warn("Unable to load goals from backend:", err);
+        setUseMockData(true);
       } finally {
         setLoading(false);
       }
@@ -79,12 +92,50 @@ export default function Home() {
     loadGoals();
   }, []);
 
-  const handleTaskComplete = (id: string, completed: boolean) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, isCompleted: completed } : t));
+  // Sync tasks from backend roadmap when selected goal changes
+  useEffect(() => {
+    if (useMockData) {
+      setTasks(DEMO_TASKS);
+      return;
+    }
+    if (!selectedGoalId) return;
+
+    let isMounted = true;
+    const loadRoadmapTasks = async () => {
+      try {
+        const roadmap = await fetchRoadmapByGoalId(selectedGoalId);
+        if (isMounted) {
+          if (roadmap && roadmap.units && roadmap.units.length > 0) {
+            const allTasks = roadmap.units.flatMap((u) => u.tasks || []);
+            setTasks(allTasks);
+          } else {
+            setTasks([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Could not load tasks for selected goal:", err);
+      }
+    };
+
+    loadRoadmapTasks();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedGoalId, useMockData]);
+
+  const handleTaskStatusChange = async (taskId: number, newStatus: TaskStatus) => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+    if (!useMockData) {
+      try {
+        await updateTaskStatus(taskId, newStatus);
+      } catch (err) {
+        console.error("Failed to update task status in backend:", err);
+      }
+    }
   };
 
-  const currentTasks = useMockData ? tasks : [];
-  const completedTasks = currentTasks.filter(t => t.isCompleted).length;
+  const currentTasks = tasks;
+  const completedTasks = currentTasks.filter(t => t.status === 'COMPLETED').length;
   const totalTasks = currentTasks.length;
   const todayProgress = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
 
@@ -103,11 +154,15 @@ export default function Home() {
   }
 
   // Determine active goal to display
-  const displayGoal = useMockData
-    ? { title: "Crack Java Backend Interviews", progress: 72 }
-    : realGoals.length > 0
-    ? { title: realGoals[0].title, progress: 14 } // Hardcoded progress for real goals for now
-    : null;
+  const availableGoals = useMockData ? MOCK_GOALS : realGoals;
+  const activeGoal = availableGoals.find((g: any) => g.id === selectedGoalId) || availableGoals[0] || null;
+
+  const displayGoal = activeGoal ? {
+    id: activeGoal.id,
+    title: activeGoal.title,
+    domain: activeGoal.domain,
+    progress: useMockData ? (activeGoal.id === 1 ? 72 : 45) : 20,
+  } : null;
 
   if (!displayGoal && !useMockData) {
     return (
@@ -156,13 +211,29 @@ export default function Home() {
 
       {/* Hero Section */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-12">
-        <div>
-          <p className="text-sm font-semibold text-muted-foreground tracking-widest uppercase mb-2">
-            {getGreeting()}, {user.name}
+        <div className="space-y-3">
+          <p className="text-sm font-semibold text-muted-foreground tracking-widest uppercase">
+            {getGreeting()}, {user.name || 'there'}
           </p>
           <h1 className="text-4xl md:text-5xl font-heading font-bold tracking-tight leading-tight">
             {displayGoal?.title}
           </h1>
+
+          {/* Explicit CTA button to view curriculum roadmap */}
+          {displayGoal && (
+            <div className="pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/goals/${displayGoal.id}`)}
+                className="gap-2 rounded-full border-primary/30 text-primary hover:bg-primary/10 font-semibold"
+              >
+                <Sparkles className="h-4 w-4" />
+                View Full Curriculum & Roadmap
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
         </div>
         <div className="shrink-0">
           <div className="flex items-center gap-4 bg-card border border-border p-4 rounded-2xl shadow-sm">
@@ -182,7 +253,10 @@ export default function Home() {
           {/* Today's Tasks */}
           <section>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-2xl font-heading font-bold">Today</h2>
+              <div>
+                <h2 className="text-2xl font-heading font-bold">Today</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">Tasks scheduled for your active goal</p>
+              </div>
               <span className="text-sm font-semibold text-muted-foreground bg-secondary px-3 py-1 rounded-md">
                 {completedTasks} / {totalTasks} Completed
               </span>
@@ -199,7 +273,11 @@ export default function Home() {
             <div className="flex flex-col gap-3">
               {currentTasks.length > 0 ? (
                 currentTasks.map((task) => (
-                  <TaskCard key={task.id} task={task} onComplete={handleTaskComplete} />
+                  <TaskCard 
+                    key={task.id} 
+                    task={task} 
+                    onStatusChange={handleTaskStatusChange}
+                  />
                 ))
               ) : (
                 <div className="text-center p-8 border border-dashed rounded-xl border-border">
@@ -240,7 +318,9 @@ export default function Home() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
             <h2 className="text-2xl font-heading font-bold">Your Goals</h2>
-            <p className="text-sm text-muted-foreground mt-1">Manage all your active ambitions.</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              Click a card to select active goal. Click "Roadmap" to view curriculum.
+            </p>
           </div>
           <Button onClick={() => navigate("/goals/create")} variant="default" className="gap-2">
             <PlusCircle className="h-4 w-4" />
@@ -249,52 +329,81 @@ export default function Home() {
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {(useMockData ? MOCK_GOALS : realGoals).map((goal: any) => (
-            <div
-              key={goal.id}
-              onClick={() => navigate(`/goals/${goal.id}`)}
-              className="cursor-pointer rounded-2xl border border-border bg-card p-5 hover:shadow-xl hover:shadow-primary/5 hover:-translate-y-1 transition-all duration-300 flex flex-col h-full group"
-            >
-              <div className="flex items-start gap-4 mb-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                  {getDomainIcon(goal.domain)}
+          {(useMockData ? MOCK_GOALS : realGoals).map((goal: any) => {
+            const isSelected = activeGoal?.id === goal.id;
+            return (
+              <div
+                key={goal.id}
+                onClick={() => setSelectedGoalId(goal.id)}
+                className={`cursor-pointer rounded-2xl border p-5 transition-all duration-300 flex flex-col h-full group ${
+                  isSelected 
+                    ? "border-primary bg-card shadow-lg shadow-primary/10 ring-2 ring-primary/20" 
+                    : "border-border bg-card hover:border-primary/40 hover:shadow-md"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                      {getDomainIcon(goal.domain)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-heading font-semibold text-base leading-tight text-foreground line-clamp-2">
+                        {goal.title}
+                      </h3>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider ${getDomainBadge(goal.domain)}`}>
+                          {goal.domain}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  {isSelected && (
+                    <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Active
+                    </span>
+                  )}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-heading font-semibold text-lg leading-tight text-foreground line-clamp-2">
-                    {goal.title}
-                  </h3>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] uppercase font-bold tracking-wider ${getDomainBadge(goal.domain)}`}>
-                      {goal.domain}
+                
+                <p className="text-xs text-muted-foreground line-clamp-2 mb-4 flex-1">
+                  {goal.description}
+                </p>
+
+                <div className="flex items-center justify-between text-xs font-medium text-muted-foreground pt-4 border-t border-border">
+                  <div className="flex items-center gap-3">
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5" />
+                      {goal.hoursPerDay}h/day
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5" />
+                      {new Date(goal.targetDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                     </span>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(`/goals/${goal.id}`);
+                    }}
+                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-0.5 ml-auto"
+                  >
+                    Roadmap
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
-              
-              <p className="text-sm text-muted-foreground line-clamp-2 mb-4 flex-1">
-                {goal.description}
-              </p>
-
-              <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground pt-4 border-t border-border">
-                <span className="flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  {goal.hoursPerDay}h/day
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {new Date(goal.targetDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
 
           {/* Add Goal Card */}
           <div 
             onClick={() => navigate("/goals/create")}
-            className="cursor-pointer rounded-2xl border-2 border-dashed border-border bg-transparent p-6 flex flex-col items-center justify-center text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 transition-all duration-300 min-h-[200px]"
+            className="cursor-pointer rounded-2xl border-2 border-dashed border-border bg-transparent p-6 flex flex-col items-center justify-center text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 transition-all duration-300 min-h-[180px]"
           >
             <PlusCircle className="h-8 w-8 mb-3 opacity-80" />
-            <span className="font-semibold">Create New Goal</span>
+            <span className="font-semibold text-sm">Create New Goal</span>
           </div>
         </div>
       </div>

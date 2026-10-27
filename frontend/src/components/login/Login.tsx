@@ -29,8 +29,6 @@ export function Login() {
   const {
     register,
     handleSubmit,
-    watch,
-    formState: { errors },
   } = useForm<Inputs>();
   const onSubmit: SubmitHandler<Inputs> = ({ login, password }) =>
     login_user(login, password);

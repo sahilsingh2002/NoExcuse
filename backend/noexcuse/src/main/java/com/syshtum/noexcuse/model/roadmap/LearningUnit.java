@@ -1,6 +1,9 @@
 package com.syshtum.noexcuse.model.roadmap;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -43,6 +46,10 @@ public class LearningUnit {
     @JoinColumn(name = "roadmap_id", nullable = true)
     private Roadmap roadmap;
 
+    @OneToMany(mappedBy = "learningUnit", cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
+    @Builder.Default
+    private List<Task> tasks = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
     
@@ -59,5 +66,19 @@ public class LearningUnit {
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
     }
-    
+
+    public void addTask(Task task) {
+        tasks.add(task);
+        task.setLearningUnit(this);
+    }
+
+    public void removeTask(Task task) {
+        tasks.remove(task);
+        task.setLearningUnit(null);
+    }
+
+    public void clearTasks() {
+        tasks.forEach(task -> task.setLearningUnit(null));
+        tasks.clear();
+    }
 }

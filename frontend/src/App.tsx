@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ThemeProvider } from "./components/theme-provider"
-import { Login_page, Signup_page, Home_page, GoalCreation_page } from './pages'
+import { Login_page, Signup_page, Home_page, GoalCreation_page, Roadmap_page } from './pages'
 import './App.css'
 import { useSelector } from 'react-redux'
 import LoadingSpinner from './components/LoadingSpinner'
@@ -29,6 +29,10 @@ function App() {
           {/* Protected Routes (Redirect to login if NOT logged in) */}
           <Route path='/home' element={isLoggedIn ? <Home_page /> : <Navigate to="/login" replace />} />
           <Route path='/goals/create' element={isLoggedIn ? <GoalCreation_page /> : <Navigate to="/login" replace />} />
+          <Route path='/goals/:goalId' element={isLoggedIn ? <Roadmap_page /> : <Navigate to="/login" replace />} />
+
+          {/* Catch-all fallback */}
+          <Route path='*' element={<Navigate to={isLoggedIn ? "/home" : "/"} replace />} />
         </Routes>
       )}
     </ThemeProvider>
