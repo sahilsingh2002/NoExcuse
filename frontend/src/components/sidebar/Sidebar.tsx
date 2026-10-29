@@ -1,10 +1,12 @@
-import { ChevronsLeft, MenuIcon, Home, Users, Package, Settings, Zap, LogOut } from 'lucide-react';
+import { ChevronsLeft, MenuIcon, Home, PlusCircle, Target, Zap, LogOut } from 'lucide-react';
 import { ElementRef, useRef, useState, useEffect } from 'react';
 import { useMediaQuery } from 'usehooks-ts';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import axios from 'axios';
+import { changeUser } from '@/redux/slices/userSlice';
+import { fetchUserGoals, GoalResponseDTO } from '@/lib/goals';
 import {
   Popover,
   PopoverContent,
@@ -12,15 +14,16 @@ import {
 } from "@/components/ui/popover";
 import { Button } from '../ui/button';
 import type { RootState } from '@/redux/store';
-const NAV_ITEMS = [
-  { icon: Home, label: 'Home', href: '/home' },
-  { icon: Users, label: 'Customers', href: '#' },
-  { icon: Package, label: 'Products', href: '#' },
-  { icon: Settings, label: 'Settings', href: '#' },
+
+const PRIMARY_NAV = [
+  { icon: Home, label: 'Dashboard', href: '/home' },
+  { icon: PlusCircle, label: 'New Goal', href: '/goals/create' },
 ];
 
 function Sidebar() {
   const user = useSelector((state: RootState) => state.user);
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const isMobile = useMediaQuery("(max-width: 768px)");
   const isResizingRef = useRef(false);
@@ -28,6 +31,29 @@ function Sidebar() {
   const navbarRef = useRef<ElementRef<"div">>(null);
   const [isResetting, setIsResetting] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(isMobile);
+
+  const [goals, setGoals] = useState<GoalResponseDTO[]>([]);
+  const [loadingGoals, setLoadingGoals] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadGoals = async () => {
+      try {
+        const data = await fetchUserGoals();
+        if (isMounted) {
+          setGoals(data);
+        }
+      } catch (err) {
+        console.warn("Could not load user goals for sidebar:", err);
+      } finally {
+        if (isMounted) setLoadingGoals(false);
+      }
+    };
+    loadGoals();
+    return () => {
+      isMounted = false;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (isMobile) collapse();
@@ -42,9 +68,10 @@ function Sidebar() {
     document.addEventListener("mouseup", handleMouseUp);
   };
 
-  const handleMouseMove = (event: MouseEvent) => {
+  const handleMouseMove = (event: Event) => {
+    const mouseEvent = event as MouseEvent;
     if (!isResizingRef.current) return;
-    let newWidth = event.clientX;
+    let newWidth = mouseEvent.clientX;
     if (newWidth < 240) newWidth = 240;
     if (newWidth > 480) newWidth = 480;
     if (sidebarRef.current && navbarRef.current) {
@@ -84,15 +111,14 @@ function Sidebar() {
   };
 
   const Logout = async () => {
-    const sendReqConfig = {
-      method: "GET",
-      url: "/api/logout",
-    };
     try {
-      await axios(sendReqConfig);
-      window.location.reload();
+      await axios.get("/api/logout");
+      dispatch(changeUser({ username: "", email: "", name: "" }));
+      navigate('/login');
     } catch (err) {
       console.log("Error : ", err);
+      dispatch(changeUser({ username: "", email: "", name: "" }));
+      navigate('/login');
     }
   };
 
@@ -123,7 +149,7 @@ function Sidebar() {
           </div>
 
           {/* Brand */}
-          <div className="mb-8 flex items-center gap-3 px-3 py-2 mt-2">
+          <div className="mb-6 flex items-center gap-3 px-3 py-2 mt-2">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent shadow-lg shadow-primary/20">
               <Zap className="h-5 w-5 text-white" />
             </div>
@@ -132,18 +158,18 @@ function Sidebar() {
             </span>
           </div>
 
-          {/* Nav items */}
+          {/* Primary Navigation */}
           <nav className="space-y-1 px-1">
-            {NAV_ITEMS.map((item) => {
+            {PRIMARY_NAV.map((item) => {
               const isActive = pathname === item.href;
               return (
-                <a
+                <Link
                   key={item.label}
-                  href={item.href}
+                  to={item.href}
                   className={cn(
                     "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 relative group",
                     isActive
-                      ? "bg-primary/10 text-primary"
+                      ? "bg-primary/10 text-primary font-semibold"
                       : "text-muted-foreground hover:bg-accent hover:text-foreground"
                   )}
                 >
@@ -152,10 +178,64 @@ function Sidebar() {
                   )}
                   <item.icon className="h-[18px] w-[18px]" />
                   <span>{item.label}</span>
-                </a>
+                </Link>
               );
             })}
           </nav>
+
+          {/* Goals Section */}
+          <div className="mt-6 flex-1 overflow-y-auto px-1 space-y-2">
+            <div className="flex items-center justify-between px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <span>My Goals</span>
+              <Link
+                to="/goals/create"
+                className="hover:text-primary transition-colors p-0.5 rounded"
+                title="Create new goal"
+              >
+                <PlusCircle className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-1 mt-1">
+              {loadingGoals ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground animate-pulse">
+                  Loading goals...
+                </div>
+              ) : goals.length === 0 ? (
+                <div className="px-3 py-3 text-xs text-muted-foreground text-center border border-dashed border-border/60 rounded-xl my-1">
+                  <p>No active goals</p>
+                  <Link
+                    to="/goals/create"
+                    className="text-primary hover:underline font-semibold block mt-1"
+                  >
+                    + Create a goal
+                  </Link>
+                </div>
+              ) : (
+                goals.map((g) => {
+                  const isGoalActive = pathname === `/goals/${g.id}`;
+                  return (
+                    <Link
+                      key={g.id}
+                      to={`/goals/${g.id}`}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-all group relative",
+                        isGoalActive
+                          ? "bg-primary/10 text-primary font-semibold"
+                          : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                      )}
+                    >
+                      {isGoalActive && (
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r-full bg-primary" />
+                      )}
+                      <Target className="h-3.5 w-3.5 shrink-0 text-primary/80 group-hover:text-primary" />
+                      <span className="truncate flex-1">{g.title}</span>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </div>
 
           {/* User section */}
           <div className="mt-auto border-t border-border pt-4">

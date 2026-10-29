@@ -22,6 +22,7 @@ import { StreakCard } from "../dashboard/StreakCard";
 import { RecommendationCard } from "../dashboard/RecommendationCard";
 import { TaskResponseDTO, TaskStatus, DEMO_TASKS, updateTaskStatus } from "@/lib/tasks";
 import { fetchRoadmapByGoalId } from "@/lib/roadmap";
+import { cn } from "@/lib/utils";
 
 const IMAGES = {
   empty: new URL("../../assets/home/empty.png", import.meta.url).href,
@@ -192,8 +193,46 @@ export default function Home() {
   return (
     <div className="p-6 md:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in min-h-full bg-background pb-24">
       {/* Top Bar / Controls */}
-      <div className="flex justify-end mb-6">
-        <div className="flex items-center gap-3 bg-card border border-border rounded-full px-4 py-2 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        {/* Goal Switcher Tabs (when user has multiple goals) */}
+        {availableGoals.length > 1 ? (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none flex-1">
+            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider shrink-0 mr-1">
+              Goals:
+            </span>
+            {availableGoals.map((g: any) => {
+              const isSelected = g.id === selectedGoalId;
+              return (
+                <button
+                  key={g.id}
+                  onClick={() => setSelectedGoalId(g.id)}
+                  className={cn(
+                    "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all shrink-0",
+                    isSelected
+                      ? "bg-primary text-primary-foreground border-primary shadow-sm shadow-primary/25"
+                      : "bg-card/70 text-muted-foreground border-border hover:border-primary/40 hover:text-foreground"
+                  )}
+                >
+                  <Target className="h-3.5 w-3.5" />
+                  <span className="truncate max-w-[160px]">{g.title}</span>
+                </button>
+              );
+            })}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate('/goals/create')}
+              className="h-7 px-2.5 rounded-full text-xs text-muted-foreground hover:text-foreground gap-1 border border-dashed border-border hover:border-primary/50 shrink-0"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span>New</span>
+            </Button>
+          </div>
+        ) : (
+          <div />
+        )}
+
+        <div className="flex items-center gap-3 bg-card border border-border rounded-full px-4 py-2 shadow-sm shrink-0 self-end sm:self-auto">
           <Activity className="h-4 w-4 text-muted-foreground" />
           <span className="text-xs font-semibold">Use Mock Data</span>
           <button
@@ -211,9 +250,30 @@ export default function Home() {
           <p className="text-sm font-semibold text-muted-foreground tracking-widest uppercase">
             {getGreeting()}, {user.name || 'there'}
           </p>
-          <h1 className="text-4xl md:text-5xl font-heading font-bold tracking-tight leading-tight">
-            {displayGoal?.title}
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-4xl md:text-5xl font-heading font-bold tracking-tight leading-tight">
+              {displayGoal?.title}
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {displayGoal?.domain && (
+              <span className={cn("text-xs font-semibold px-2.5 py-0.5 rounded-full border", getDomainBadge(displayGoal.domain))}>
+                {displayGoal.domain.replace('_', ' ')}
+              </span>
+            )}
+            {activeGoal?.difficultyLevel && (
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
+                {activeGoal.difficultyLevel}
+              </span>
+            )}
+            {activeGoal?.hoursPerDay && (
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {activeGoal.hoursPerDay}h/day
+              </span>
+            )}
+          </div>
 
           {/* Explicit CTA button to view curriculum roadmap */}
           {displayGoal && (

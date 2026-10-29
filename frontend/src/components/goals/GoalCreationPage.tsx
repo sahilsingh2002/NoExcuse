@@ -83,6 +83,7 @@ function GoalCreationPage() {
     setSuccess(null);
 
     try {
+      let createdGoal: any = null;
       if (customMode) {
         if (!customTitle || !customTitle.trim() || !customDescription || !customDescription.trim()) {
           throw new Error('Please fill in all fields');
@@ -96,7 +97,7 @@ function GoalCreationPage() {
         if (selectedDate < todayDate) {
           throw new Error('Target date cannot be in the past');
         }
-        await createCustomGoal({
+        createdGoal = await createCustomGoal({
           title: customTitle,
           description: customDescription,
           customDescription: userCustomDescription,
@@ -108,10 +109,10 @@ function GoalCreationPage() {
         if (!selectedTemplateId) {
           throw new Error('Please choose a goal template.');
         }
-        await createGoalFromTemplate(selectedTemplateId, targetDate, hoursPerDay, userCustomDescription);
+        createdGoal = await createGoalFromTemplate(selectedTemplateId, targetDate, hoursPerDay, userCustomDescription);
       }
 
-      setSuccess('Goal created successfully.');
+      setSuccess('Goal created successfully! Opening curriculum...');
       // Reset form fields for next goal creation
       setCustomTitle('');
       setCustomDescription('');
@@ -120,7 +121,8 @@ function GoalCreationPage() {
       setTargetDate(today);
       setSelectedTemplateId(null);
       setCustomMode(false);
-      setTimeout(() => navigate('/home'), 900);
+      const targetPath = createdGoal?.id ? `/goals/${createdGoal.id}` : '/home';
+      setTimeout(() => navigate(targetPath), 800);
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || 'Unable to create goal.');
       console.log('Error creating goal:', err);
