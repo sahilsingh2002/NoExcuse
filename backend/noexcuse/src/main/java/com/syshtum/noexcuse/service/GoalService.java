@@ -1,12 +1,4 @@
 
-
-
-
-
-
-
-
-
 package com.syshtum.noexcuse.service;
 
 import java.util.List;
@@ -36,21 +28,23 @@ public class GoalService {
     private final GoalRepository goalRepository;
     private final GoalTemplateRepository goalTemplateRepository;
     private final RoadmapService roadmapService;
+
     public List<GoalDomainResponseDTO> getGoalDomains() {
         System.out.println("Fetching goal domains from GoalDomain enum");
         List<GoalDomainResponseDTO> goalDomains = Arrays.stream(GoalDomain.values())
-        .map(domain -> new GoalDomainResponseDTO(
-            domain.getDisplayName(),
-            domain.getImageUrl(),
-            domain.getDescription(),
-            domain.getThemeColor()
-        )).toList();
+                .map(domain -> new GoalDomainResponseDTO(
+                        domain.getDisplayName(),
+                        domain.getImageUrl(),
+                        domain.getDescription(),
+                        domain.getThemeColor()))
+                .toList();
 
         if (goalDomains.isEmpty()) {
             throw new BadRequestException("No goal domains found");
         }
         return goalDomains;
     }
+
     public List<GoalTemplate> getGoals(String domain) {
         GoalDomain goalDomain;
         try {
@@ -60,29 +54,32 @@ public class GoalService {
             throw new BadRequestException("Invalid goal domain: " + domain.toUpperCase());
         }
 
-       List<GoalTemplate> goals = goalTemplateRepository.findByDomainAndIsActiveTrue(goalDomain);
+        List<GoalTemplate> goals = goalTemplateRepository.findByDomainAndIsActiveTrue(goalDomain);
         if (goals.isEmpty()) {
             throw new BadRequestException("No goals found for domain: " + domain);
         }
 
         return goals;
     }
-    public GoalResponseDTO getGoalById(Long id){
+
+    public GoalResponseDTO getGoalById(Long id) {
         Goal goal = goalRepository.findById(id)
-        .orElseThrow(()-> new BadRequestException("Can't Find Goal with id: "+ id));
+                .orElseThrow(() -> new BadRequestException("Can't Find Goal with id: " + id));
         return new GoalResponseDTO(goal);
     }
 
     @Transactional
     public GoalResponseDTO createGoalFromTemplate(User user, CreateGoalFromTemplateRequestDTO request) {
-        // Validate the goalRequestDTO here (e.g., check for null values, valid dates, etc.)
+        // Validate the goalRequestDTO here (e.g., check for null values, valid dates,
+        // etc.)
         Goal goal = new Goal();
         goal.setUser(user);
         goal.setTargetDate(request.targetDate());
         goal.setHoursPerDay(request.hoursPerDay());
         goal.setCustomDescription(request.customDescription());
         GoalTemplate goalTemplate = goalTemplateRepository.findById(request.goalTemplateId())
-                                    .orElseThrow(()-> new BadRequestException("Can't Find Goal Template with id: "+ request.goalTemplateId()));
+                .orElseThrow(
+                        () -> new BadRequestException("Can't Find Goal Template with id: " + request.goalTemplateId()));
         goal.setTitle(goalTemplate.getTitle());
         goal.setDescription(goalTemplate.getDescription());
         goal.setDomain(goalTemplate.getDomain());
@@ -111,12 +108,11 @@ public class GoalService {
         goal.setDifficultyLevel(GoalDifficulty.MEDIUM); // by default medium
         goal.setGoalTemplate(null); // Custom goals don't have a template
         goal = goalRepository.save(goal);
-
         // Auto-generate starter curriculum roadmap with topics and tasks
         roadmapService.createStarterRoadmapForGoal(goal, null);
-
         return new GoalResponseDTO(goal);
     }
+
     public List<GoalResponseDTO> getUserGoals(User user) {
         List<Goal> userGoals = goalRepository.findByUserId(user.getId());
         return userGoals.stream().map(GoalResponseDTO::new).toList();
