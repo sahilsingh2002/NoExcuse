@@ -13,6 +13,7 @@ import java.util.List;
 
 import com.syshtum.noexcuse.model.user.User;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.syshtum.noexcuse.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import java.util.Arrays;
@@ -34,6 +35,7 @@ public class GoalService {
 
     private final GoalRepository goalRepository;
     private final GoalTemplateRepository goalTemplateRepository;
+    private final RoadmapService roadmapService;
     public List<GoalDomainResponseDTO> getGoalDomains() {
         System.out.println("Fetching goal domains from GoalDomain enum");
         List<GoalDomainResponseDTO> goalDomains = Arrays.stream(GoalDomain.values())
@@ -71,6 +73,7 @@ public class GoalService {
         return new GoalResponseDTO(goal);
     }
 
+    @Transactional
     public GoalResponseDTO createGoalFromTemplate(User user, CreateGoalFromTemplateRequestDTO request) {
         // Validate the goalRequestDTO here (e.g., check for null values, valid dates, etc.)
         Goal goal = new Goal();
@@ -86,12 +89,15 @@ public class GoalService {
         goal.setDifficultyLevel(goalTemplate.getDifficultyLevel());
         goal.setGoalTemplate(goalTemplate);
 
+        goal = goalRepository.save(goal);
 
-        goalRepository.save(goal);
+        // Auto-generate starter curriculum roadmap with topics and tasks
+        roadmapService.createStarterRoadmapForGoal(goal, goalTemplate);
+
         return new GoalResponseDTO(goal);
-
     }
 
+    @Transactional
     public GoalResponseDTO createCustomGoal(User user, CreateCustomGoalRequestDTO request){
 
         Goal goal = new Goal();
@@ -104,9 +110,12 @@ public class GoalService {
         goal.setDomain(request.domain());
         goal.setDifficultyLevel(GoalDifficulty.MEDIUM); // by default medium
         goal.setGoalTemplate(null); // Custom goals don't have a template
-        goalRepository.save(goal);
-        return new GoalResponseDTO(goal);
+        goal = goalRepository.save(goal);
 
+        // Auto-generate starter curriculum roadmap with topics and tasks
+        roadmapService.createStarterRoadmapForGoal(goal, null);
+
+        return new GoalResponseDTO(goal);
     }
     public List<GoalResponseDTO> getUserGoals(User user) {
         List<Goal> userGoals = goalRepository.findByUserId(user.getId());
