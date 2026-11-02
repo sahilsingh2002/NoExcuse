@@ -14,3 +14,14 @@
 3. **File Editing / Implementation Request Mode**:
    - **If and only if** the user explicitly asks to *"code"* (e.g., *"code this"*, *"implement it for me"*, *"write the code in files"*):
      - Proceed directly to changing/creating the necessary files in the codebase.
+
+## Ponytail Protocol (Radical Simplification & YAGNI)
+
+- **Filter tasks through Ponytail before proposing or coding**:
+  - Always run the task through the Ponytail ladder:
+    1. *Does this need to exist at all?* (YAGNI — eliminate speculative architecture).
+    2. *Can the database, stdlib, or existing code handle this already?*
+    3. *Can this be done in fewest files with the shortest working diff?*
+  - **Cut out bloated abstractions**: No unrequested interfaces, factories, redundant listener layers, or boilerplate classes when simple direct methods suffice.
+  - When presenting tasks, explicitly highlight what Ponytail cuts out and what the simplest working solution is.
+
