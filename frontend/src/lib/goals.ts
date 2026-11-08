@@ -30,6 +30,10 @@ export type GoalResponseDTO = {
   createdAt: string; // ISO datetime string
   difficultyLevel: string;
   userId: number;
+  progress?: number;
+  nextTaskId?: number;
+  nextTaskTitle?: string;
+  nextTaskDurationMinutes?: number;
 };
 
 export const fetchGoalDomains = async () => {
@@ -61,6 +65,7 @@ export const createGoalFromTemplate = async (goalTemplateId: number, targetDate:
     withCredentials: true,
   });
 
+  invalidateGoalsCache();
   return response.data;
 };
 
@@ -76,12 +81,46 @@ export const createCustomGoal = async (payload: {
     withCredentials: true,
   });
 
+  invalidateGoalsCache();
   return response.data;
 };
 
-export const fetchUserGoals = async () => {
-  const response = await axios.get<GoalResponseDTO[]>('/api/goals/', {
+// In-flight deduplication and short TTL cache
+let activeGoalsPromise: Promise<GoalResponseDTO[]> | null = null;
+let cachedGoals: GoalResponseDTO[] | null = null;
+let lastGoalsFetchTime = 0;
+const GOALS_CACHE_TTL_MS = 2500; // 2.5s cache eliminates React StrictMode duplicates and page switch spam
+
+export const invalidateGoalsCache = () => {
+  cachedGoals = null;
+  lastGoalsFetchTime = 0;
+  activeGoalsPromise = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('goals-updated'));
+  }
+};
+
+export const fetchUserGoals = async (forceRefresh: boolean = false): Promise<GoalResponseDTO[]> => {
+  const now = Date.now();
+  if (!forceRefresh && cachedGoals && now - lastGoalsFetchTime < GOALS_CACHE_TTL_MS) {
+    return cachedGoals;
+  }
+
+  if (activeGoalsPromise) {
+    return activeGoalsPromise;
+  }
+
+  activeGoalsPromise = axios.get<GoalResponseDTO[]>('/api/goals/', {
     withCredentials: true,
-  });
-  return response.data;
+  })
+    .then((res) => {
+      cachedGoals = res.data;
+      lastGoalsFetchTime = Date.now();
+      return res.data;
+    })
+    .finally(() => {
+      activeGoalsPromise = null;
+    });
+
+  return activeGoalsPromise;
 };

@@ -19,6 +19,7 @@ import com.syshtum.noexcuse.model.goal.GoalTemplate;
 import com.syshtum.noexcuse.model.user.User;
 import com.syshtum.noexcuse.dto.roadmap.CreateRoadmapRequestDTO;
 import com.syshtum.noexcuse.exception.BadRequestException;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -133,7 +134,7 @@ public class RoadmapService {
         if (goal == null) {
             throw new BadRequestException("Goal not found");
         }
-        if (goal.getUser().getId() != user.getId()) {
+        if (!Objects.equals(goal.getUser().getId(), user.getId())) {
             throw new BadRequestException("User does not own this goal");
         }
         Roadmap roadmap = new Roadmap();
@@ -156,7 +157,7 @@ public class RoadmapService {
         if (goal == null) {
             throw new BadRequestException("Goal not found");
         }
-        if (goal.getUser().getId() != user.getId()) {
+        if (!Objects.equals(goal.getUser().getId(), user.getId())) {
             throw new BadRequestException("User does not own this goal");
         } 
         Roadmap roadmap = roadmapRepository.findByGoalId(goalId).orElse(null);

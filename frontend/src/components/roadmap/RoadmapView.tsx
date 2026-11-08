@@ -1,36 +1,50 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { 
   Sparkles, 
   Target, 
   Clock, 
   Compass, 
   Loader2, 
-  AlertCircle
+  AlertCircle,
+  Calendar,
+  Zap,
+  Briefcase
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { 
   RoadmapResponseDTO, 
   fetchRoadmapByGoalId, 
   createRoadmapForGoal, 
-  getCuratedStarterRoadmap,
-  DEMO_ROADMAP
+  getCuratedStarterRoadmap, 
+  DEMO_ROADMAP 
 } from '@/lib/roadmap';
 import { updateTaskStatus, TaskResponseDTO, TaskStatus } from '@/lib/tasks';
+import { toast } from 'sonner';
 import { LearningUnitItem } from './LearningUnitItem';
 
 interface RoadmapViewProps {
   goalId: number;
   goalTitle: string;
   goalDomain?: string;
+  targetDate?: string;
+  hoursPerDay?: number;
   useMockData?: boolean;
   onRoadmapLoaded?: (roadmap: RoadmapResponseDTO) => void;
   onTasksChanged?: (tasks: TaskResponseDTO[]) => void;
 }
 
+const DOMAIN_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  INTERVIEW_PREP: Target,
+  LEARN_TECHNOLOGY: Zap,
+  CAREER_SWITCH: Briefcase,
+};
+
 export function RoadmapView({
   goalId,
   goalTitle,
   goalDomain,
+  targetDate,
+  hoursPerDay,
   useMockData = false,
   onRoadmapLoaded,
   onTasksChanged,
@@ -110,10 +124,8 @@ export function RoadmapView({
   const handleTaskStatusChange = async (taskId: number, newStatus: TaskStatus) => {
     if (!roadmap) return;
 
-    // Snapshot previous state for rollback on error
     const previousRoadmap = roadmap;
 
-    // Optimistic state update
     const updatedUnits = roadmap.units.map((unit) => ({
       ...unit,
       tasks: unit.tasks.map((task) =>
@@ -131,9 +143,14 @@ export function RoadmapView({
     if (!useMockData) {
       try {
         await updateTaskStatus(taskId, newStatus);
-      } catch (err) {
+        if (newStatus === 'COMPLETED') {
+          toast.success("Task completed! Roadmap progress updated.");
+        } else {
+          toast.info("Task marked incomplete.");
+        }
+      } catch (err: any) {
         console.error("Error updating task status:", err);
-        // Rollback
+        toast.error(err?.response?.data?.message || "Failed to update task status.");
         setRoadmap(previousRoadmap);
         if (onTasksChanged) {
           onTasksChanged(previousRoadmap.units.flatMap((u) => u.tasks || []));
@@ -145,6 +162,7 @@ export function RoadmapView({
   // Handle task added dynamically to a unit
   const handleTaskAdded = (unitId: number, newTask: TaskResponseDTO) => {
     if (!roadmap) return;
+    toast.success("New task added to curriculum topic!");
     const updatedUnits = roadmap.units.map((unit) => {
       if (unit.id === unitId) {
         return {
@@ -162,12 +180,72 @@ export function RoadmapView({
     }
   };
 
+  // Handle task updated dynamically
+  const handleTaskUpdated = (unitId: number, updatedTask: TaskResponseDTO) => {
+    if (!roadmap) return;
+    const updatedUnits = roadmap.units.map((unit) => {
+      if (unit.id === unitId) {
+        return {
+          ...unit,
+          tasks: (unit.tasks || []).map((t) => (t.id === updatedTask.id ? updatedTask : t)),
+        };
+      }
+      return unit;
+    });
+
+    const nextRoadmap = { ...roadmap, units: updatedUnits };
+    setRoadmap(nextRoadmap);
+    if (onTasksChanged) {
+      onTasksChanged(nextRoadmap.units.flatMap((u) => u.tasks || []));
+    }
+  };
+
+  // Handle task deleted dynamically
+  const handleTaskDeleted = (unitId: number, taskId: number) => {
+    if (!roadmap) return;
+    const updatedUnits = roadmap.units.map((unit) => {
+      if (unit.id === unitId) {
+        return {
+          ...unit,
+          tasks: (unit.tasks || []).filter((t) => t.id !== taskId),
+        };
+      }
+      return unit;
+    });
+
+    const nextRoadmap = { ...roadmap, units: updatedUnits };
+    setRoadmap(nextRoadmap);
+    if (onTasksChanged) {
+      onTasksChanged(nextRoadmap.units.flatMap((u) => u.tasks || []));
+    }
+  };
+
+  // Calculate Roadmap stats & next recommended task
+  const { allTasks, completedTasks, overallProgress, totalHours, nextTaskId } = useMemo(() => {
+    if (!roadmap || !roadmap.units) {
+      return { allTasks: [], completedTasks: 0, overallProgress: 0, totalHours: '0.0', nextTaskId: null };
+    }
+    const tasks = roadmap.units.flatMap((u) => u.tasks || []);
+    const completed = tasks.filter((t) => t.status === 'COMPLETED').length;
+    const progress = tasks.length === 0 ? 0 : Math.round((completed / tasks.length) * 100);
+    const totalMinutes = tasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
+    const hours = (totalMinutes / 60).toFixed(1);
+    const next = tasks.find((t) => t.status !== 'COMPLETED')?.id ?? null;
+    return {
+      allTasks: tasks,
+      completedTasks: completed,
+      overallProgress: progress,
+      totalHours: hours,
+      nextTaskId: next,
+    };
+  }, [roadmap]);
+
   // Loading state
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-border bg-card/40">
-        <Loader2 className="h-8 w-8 text-primary animate-spin mb-3" />
-        <p className="text-sm font-medium text-muted-foreground">Loading curriculum & roadmap...</p>
+      <div className="flex flex-col items-center justify-center p-16 text-center rounded-2xl border border-[#282E3B] bg-[#151821]">
+        <Loader2 className="h-8 w-8 text-[#8B7CFF] animate-spin mb-3" />
+        <p className="text-sm font-medium text-[#969DAD]">Loading curriculum & roadmap...</p>
       </div>
     );
   }
@@ -175,10 +253,10 @@ export function RoadmapView({
   // Error state
   if (error) {
     return (
-      <div className="flex items-center gap-3 p-4 rounded-xl border border-destructive/20 bg-destructive/10 text-destructive text-sm">
+      <div className="flex items-center gap-3 p-4 rounded-xl border border-[#F87171]/20 bg-[#F87171]/10 text-[#F87171] text-sm">
         <AlertCircle className="h-5 w-5 shrink-0" />
         <p>{error}</p>
-        <Button variant="outline" size="sm" onClick={() => handleGenerateStarter()} className="ml-auto text-xs">
+        <Button variant="outline" size="sm" onClick={() => handleGenerateStarter()} className="ml-auto text-xs border-[#F87171]/30">
           Retry
         </Button>
       </div>
@@ -188,110 +266,123 @@ export function RoadmapView({
   // No Roadmap yet: Prompt to initialize
   if (!roadmap || !roadmap.units || roadmap.units.length === 0) {
     return (
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-b from-card to-card/50 p-8 sm:p-12 text-center shadow-sm">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,hsl(var(--primary)/0.08),transparent_60%)] pointer-events-none" />
-        
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary mb-5 shadow-inner">
+      <div className="relative overflow-hidden rounded-2xl border border-[#282E3B] bg-[#151821] p-8 sm:p-12 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#24203C] text-[#8B7CFF] mb-5 border border-[#8B7CFF]/30">
           <Compass className="h-7 w-7" />
         </div>
 
-        <h3 className="text-2xl sm:text-3xl font-heading font-bold tracking-tight text-foreground mb-3">
+        <h3 className="text-2xl font-semibold text-[#F4F5F8] mb-2">
           No Roadmap Initialized Yet
         </h3>
 
-        <p className="mx-auto max-w-md text-sm sm:text-base text-muted-foreground mb-8 leading-relaxed">
-          Break down <span className="font-semibold text-foreground">"{goalTitle}"</span> into sequential learning topics, curated coding challenges, and daily drills.
+        <p className="mx-auto max-w-md text-sm text-[#969DAD] mb-8 leading-relaxed">
+          Break down <span className="font-semibold text-[#F4F5F8]">"{goalTitle}"</span> into sequential learning topics, curated challenges, and daily tasks.
         </p>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Button
-            size="lg"
-            onClick={handleGenerateStarter}
-            disabled={generating}
-            className="w-full sm:w-auto h-12 px-6 rounded-full font-semibold gap-2 shadow-md shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground transition-all duration-300"
-          >
-            {generating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Generating Curriculum...
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                Initialize Starter Roadmap
-              </>
-            )}
-          </Button>
-        </div>
+        <Button
+          size="lg"
+          onClick={handleGenerateStarter}
+          disabled={generating}
+          className="h-11 px-6 rounded-xl font-semibold gap-2 bg-[#8B7CFF] hover:bg-[#9B8EFF] text-[#090B10] transition-all shadow-md shadow-[#8B7CFF]/20"
+        >
+          {generating ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Generating Curriculum...
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              Initialize Starter Roadmap
+            </>
+          )}
+        </Button>
       </div>
     );
   }
 
-  // Calculate Roadmap stats
-  const allTasks = roadmap.units.flatMap((u) => u.tasks || []);
-  const totalTasks = allTasks.length;
-  const completedTasks = allTasks.filter((t) => t.status === 'COMPLETED').length;
-  const overallProgress = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
-  const totalEstimatedMinutes = allTasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
-  const totalHours = (totalEstimatedMinutes / 60).toFixed(1);
+  const DomainIcon = DOMAIN_ICONS[goalDomain?.toUpperCase() || ''] || Target;
 
   return (
     <div className="space-y-6">
-      {/* Roadmap Header Card */}
-      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-sm">
+      {/* 8.1 Compact Goal Header Card */}
+      <div className="rounded-2xl border border-[#282E3B] bg-[#151821] p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-                <Target className="h-3 w-3" />
-                Active Curriculum
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#8B7CFF] bg-[#24203C] px-2.5 py-0.5 rounded-full border border-[#8B7CFF]/30">
+                <DomainIcon className="h-3 w-3" />
+                {goalDomain?.replace('_', ' ') || 'Curriculum Roadmap'}
               </span>
-              <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                <Clock className="h-3 w-3" />
+
+              {targetDate && (
+                <span className="text-xs text-[#969DAD] flex items-center gap-1 font-medium">
+                  <Calendar className="h-3 w-3 text-[#70798B]" />
+                  Target: {targetDate}
+                </span>
+              )}
+
+              <span className="text-xs text-[#969DAD] flex items-center gap-1 font-medium">
+                <Clock className="h-3 w-3 text-[#70798B]" />
                 ~{totalHours} hrs total
               </span>
+
+              {hoursPerDay && (
+                <span className="text-xs text-[#969DAD] font-medium">
+                  • {hoursPerDay}h/day
+                </span>
+              )}
             </div>
-            <h2 className="text-xl sm:text-2xl font-heading font-bold text-foreground">
+
+            <h1 className="text-xl sm:text-2xl font-semibold text-[#F4F5F8]">
               {goalTitle}
-            </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              {roadmap.units.length} Core Topics • {totalTasks} Step-by-Step Tasks
+            </h1>
+            <p className="text-xs text-[#969DAD]">
+              {roadmap.units.length} Core Topics • {allTasks.length} Tasks Sequential Path
             </p>
           </div>
 
-          {/* Overall Completion Progress */}
-          <div className="flex items-center gap-4 bg-secondary/50 border border-border/80 px-4 py-3 rounded-xl min-w-[200px]">
+          {/* Progress summary card */}
+          <div className="flex items-center gap-4 bg-[#0D0F15] border border-[#202530] px-4 py-3.5 rounded-xl min-w-[220px]">
             <div className="flex-1">
-              <div className="flex justify-between text-xs font-semibold mb-1">
-                <span className="text-muted-foreground">Curriculum Progress</span>
-                <span className="text-foreground">{overallProgress}%</span>
+              <div className="flex justify-between text-xs font-semibold mb-1.5">
+                <span className="text-[#969DAD]">Execution Progress</span>
+                <span className="text-[#F4F5F8] font-mono">{overallProgress}%</span>
               </div>
-              <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
+              <div className="h-2 w-full bg-[#1B1F2A] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                  className="h-full bg-[#34D399] rounded-full transition-all duration-500"
                   style={{ width: `${overallProgress}%` }}
                 />
               </div>
             </div>
-            <span className="text-xs font-bold text-muted-foreground shrink-0">
-              {completedTasks}/{totalTasks}
-            </span>
+            <div className="text-right shrink-0">
+              <span className="text-xs font-bold text-[#F4F5F8] font-mono">
+                {completedTasks}/{allTasks.length}
+              </span>
+              <span className="block text-[10px] text-[#70798B]">tasks done</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Units List */}
+      {/* 8.2 & 8.3 Units & Topics List */}
       <div className="space-y-4">
         {roadmap.units.map((unit, index) => (
           <LearningUnitItem
             key={unit.id}
             unit={unit}
             index={index}
+            nextTaskId={nextTaskId}
             onTaskStatusChange={handleTaskStatusChange}
             onTaskAdded={handleTaskAdded}
+            onTaskUpdated={handleTaskUpdated}
+            onTaskDeleted={handleTaskDeleted}
           />
         ))}
       </div>
     </div>
   );
 }
+
+export default RoadmapView;

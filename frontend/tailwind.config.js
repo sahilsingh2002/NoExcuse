@@ -19,13 +19,22 @@ module.exports = {
     extend: {
       colors: {
         border: "hsl(var(--border))",
+        "border-subtle": "#202530",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        sidebar: "#0D0F15",
+        surface: {
+          DEFAULT: "#151821",
+          elevated: "#1B1F2A",
+          hover: "#202533",
+        },
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
+          hover: "#9B8EFF",
+          subtle: "#24203C",
         },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",

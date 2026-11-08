@@ -1,6 +1,7 @@
 
 package com.syshtum.noexcuse.service;
 
+import com.syshtum.noexcuse.repository.roadmap.TaskRepository;
 import java.util.List;
 
 import com.syshtum.noexcuse.model.user.User;
@@ -20,11 +21,14 @@ import com.syshtum.noexcuse.model.goal.GoalDomain;
 import com.syshtum.noexcuse.model.goal.GoalTemplate;
 import com.syshtum.noexcuse.repository.goal.GoalRepository;
 import com.syshtum.noexcuse.repository.goal.GoalTemplateRepository;
+import com.syshtum.noexcuse.model.roadmap.TaskStatus;
+import com.syshtum.noexcuse.model.roadmap.Task;
 
 @Service
 @RequiredArgsConstructor
 public class GoalService {
 
+    private final TaskRepository taskRepository;
     private final GoalRepository goalRepository;
     private final GoalTemplateRepository goalTemplateRepository;
     private final RoadmapService roadmapService;
@@ -65,7 +69,7 @@ public class GoalService {
     public GoalResponseDTO getGoalById(Long id) {
         Goal goal = goalRepository.findById(id)
                 .orElseThrow(() -> new BadRequestException("Can't Find Goal with id: " + id));
-        return new GoalResponseDTO(goal);
+        return toDTOWithProgress(goal);
     }
 
     @Transactional
@@ -91,11 +95,11 @@ public class GoalService {
         // Auto-generate starter curriculum roadmap with topics and tasks
         roadmapService.createStarterRoadmapForGoal(goal, goalTemplate);
 
-        return new GoalResponseDTO(goal);
+        return toDTOWithProgress(goal);
     }
 
     @Transactional
-    public GoalResponseDTO createCustomGoal(User user, CreateCustomGoalRequestDTO request){
+    public GoalResponseDTO createCustomGoal(User user, CreateCustomGoalRequestDTO request) {
 
         Goal goal = new Goal();
         goal.setUser(user);
@@ -110,11 +114,26 @@ public class GoalService {
         goal = goalRepository.save(goal);
         // Auto-generate starter curriculum roadmap with topics and tasks
         roadmapService.createStarterRoadmapForGoal(goal, null);
-        return new GoalResponseDTO(goal);
+        return toDTOWithProgress(goal);
     }
 
     public List<GoalResponseDTO> getUserGoals(User user) {
         List<Goal> userGoals = goalRepository.findByUserId(user.getId());
-        return userGoals.stream().map(GoalResponseDTO::new).toList();
+        return userGoals.stream().map(this::toDTOWithProgress).toList();
+    }
+
+    private GoalResponseDTO toDTOWithProgress(Goal goal) {
+        long total_tasks = taskRepository.countByLearningUnitRoadmapGoalId(goal.getId());
+        long completed_tasks = taskRepository.countByLearningUnitRoadmapGoalIdAndStatus(goal.getId(),TaskStatus.COMPLETED);
+        Task nextTask = taskRepository.findFirstByLearningUnitRoadmapGoalIdAndStatusNotOrderByLearningUnitOrderIndexAscOrderIndexAsc(goal.getId(), TaskStatus.COMPLETED);
+        GoalResponseDTO goalResponseDTO = new GoalResponseDTO(goal);
+        if(nextTask != null){
+            goalResponseDTO.setNextTaskTitle(nextTask.getTitle());
+            goalResponseDTO.setNextTaskId(nextTask.getId());
+            goalResponseDTO.setNextTaskDurationMinutes(nextTask.getEstimatedDurationMinutes());
+        }
+        Integer progress = total_tasks > 0 ? (int) Math.round(((double) completed_tasks / total_tasks) * 100) : 0;
+        goalResponseDTO.setProgress(progress);
+        return goalResponseDTO;
     }
 }

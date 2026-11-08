@@ -32,7 +32,8 @@ public record TaskRequestDTO(
         Task task = new Task();
         task.setTitle(title);
         task.setDescription(description);
-        task.setStatus(this.status != null ? this.status : TaskStatus.TODO);        task.setEstimatedDurationMinutes(estimatedDurationMinutes);
+        task.setStatus(this.status != null ? this.status : TaskStatus.TODO);        
+        task.setEstimatedDurationMinutes(estimatedDurationMinutes);
         task.setExternalUrl(externalUrl);
         task.setType(type);
         task.setOrderIndex(orderIndex);

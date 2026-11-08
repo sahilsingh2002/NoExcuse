@@ -36,6 +36,105 @@ export interface UpdateTaskStatusDTO {
   status: TaskStatus;
 }
 
+export interface UpdateTaskRequestDTO {
+  title?: string;
+  description?: string;
+  status?: TaskStatus;
+  estimatedDurationMinutes?: number;
+  externalUrl?: string;
+  type?: TaskType;
+}
+
+export interface MyDayTaskResponseDTO extends TaskResponseDTO {
+  learningUnitTitle?: string;
+  goalId: number;
+  goalTitle: string;
+  goalDomain?: string;
+  completedAt?: string;
+}
+
+export interface StreakResponseDTO {
+  streakDays: number;
+}
+
+// In-flight deduplication and short TTL cache for streak
+let activeStreakPromise: Promise<StreakResponseDTO> | null = null;
+let cachedStreak: StreakResponseDTO | null = null;
+let lastStreakFetchTime = 0;
+const STREAK_CACHE_TTL_MS = 2500;
+
+export const invalidateStreakCache = () => {
+  cachedStreak = null;
+  lastStreakFetchTime = 0;
+  activeStreakPromise = null;
+};
+
+/**
+ * Fetch the current user's task completion streak
+ */
+export const fetchStreak = async (forceRefresh: boolean = false): Promise<StreakResponseDTO> => {
+  const now = Date.now();
+  if (!forceRefresh && cachedStreak && now - lastStreakFetchTime < STREAK_CACHE_TTL_MS) {
+    return cachedStreak;
+  }
+
+  if (activeStreakPromise) {
+    return activeStreakPromise;
+  }
+
+  activeStreakPromise = axios.get<StreakResponseDTO>('/api/tasks/streak', {
+    withCredentials: true,
+  })
+    .then((res) => {
+      cachedStreak = res.data;
+      lastStreakFetchTime = Date.now();
+      return res.data;
+    })
+    .finally(() => {
+      activeStreakPromise = null;
+    });
+
+  return activeStreakPromise;
+};
+
+/**
+ * Fetch prioritized daily tasks with goal metadata in a single call
+ */
+export const fetchMyDayTasks = async (
+  page: number = 1,
+  per: number = 30
+): Promise<MyDayTaskResponseDTO[]> => {
+  const response = await axios.get<MyDayTaskResponseDTO[]>('/api/tasks', {
+    params: { page, per },
+    withCredentials: true,
+  });
+  return response.data;
+};
+
+/**
+ * Update an existing task (full or partial update)
+ */
+export const updateTask = async (
+  taskId: number,
+  taskData: UpdateTaskRequestDTO
+): Promise<TaskResponseDTO> => {
+  const response = await axios.put<TaskResponseDTO>(
+    `/api/tasks/${taskId}`,
+    taskData,
+    { withCredentials: true }
+  );
+  return response.data;
+};
+
+/**
+ * Delete a task
+ */
+export const deleteTask = async (taskId: number): Promise<void> => {
+  await axios.delete(`/api/tasks/${taskId}`, {
+    withCredentials: true,
+  });
+};
+
 /**
  * Update the status of an existing task (e.g. mark COMPLETED or IN_PROGRESS)
  */
@@ -48,6 +147,7 @@ export const updateTaskStatus = async (
     { status },
     { withCredentials: true }
   );
+  invalidateStreakCache();
   return response.data;
 };
 

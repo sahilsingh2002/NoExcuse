@@ -21,14 +21,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 
 @Builder
-@Entity 
+@Entity
 @AllArgsConstructor
 @NoArgsConstructor
 @Getter
 @Setter
 @Table(name = "tasks")
 public class Task {
-    @Id 
+    @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -41,7 +41,6 @@ public class Task {
     @Column(nullable = false)
     private Integer estimatedDurationMinutes;
 
-    
     @Column(length = 255)
     private String externalUrl;
 
@@ -51,31 +50,40 @@ public class Task {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, name = "task_type")
     private TaskType type;
-    
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, name = "status")
     @Builder.Default
     private TaskStatus status = TaskStatus.TODO;
-    
-    
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "learning_unit_id", nullable = false)
     private LearningUnit learningUnit;
-    
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
-    @PrePersist 
-    protected void onCreate(){
+    @Column
+    private LocalDateTime completedAt;
+
+    @PrePersist
+    protected void onCreate() {
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
     @PreUpdate
-    protected void onUpdate(){
+    protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
+        if (this.status == TaskStatus.COMPLETED && this.completedAt == null) {
+            this.completedAt = LocalDateTime.now();
+        }
+        else if(this.status != TaskStatus.COMPLETED){
+            this.completedAt = null;
+        }
     }
+
 }

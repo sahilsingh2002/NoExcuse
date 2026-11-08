@@ -1,14 +1,11 @@
-import Sidebar from '@/components/sidebar/Sidebar';
+import AppLayout from '@/components/layout/AppLayout';
 import GoalCreationPage from '@/components/goals/GoalCreationPage';
 
 function GoalCreation_page() {
   return (
-    <div className="h-full flex bg-background">
-      <Sidebar />
-      <main className="flex-1 h-screen overflow-y-auto">
-        <GoalCreationPage />
-      </main>
-    </div>
+    <AppLayout>
+      <GoalCreationPage />
+    </AppLayout>
   );
 }
 

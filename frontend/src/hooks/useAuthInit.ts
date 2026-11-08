@@ -4,6 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { changeUser } from '../redux/slices/userSlice';
 
+// Module-level in-flight auth promise to prevent React StrictMode duplicate checks
+let authInitPromise: Promise<any> | null = null;
+
 export const useAuthInit = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -34,16 +37,24 @@ export const useAuthInit = () => {
     };
   }, [dispatch, navigate]);
 
-  // 2. Fetch Initial User Session
+  // 2. Fetch Initial User Session (Deduplicated)
   useEffect(() => {
+    let isMounted = true;
     const handleUser = async () => {
       try {
-        const result = await axios({
-          method: "POST",
-          url: '/api/auth/authenticate',
-          withCredentials: true,
-        });
-        
+        if (!authInitPromise) {
+          authInitPromise = axios({
+            method: "POST",
+            url: '/api/auth/authenticate',
+            withCredentials: true,
+          }).finally(() => {
+            authInitPromise = null;
+          });
+        }
+
+        const result = await authInitPromise;
+        if (!isMounted) return;
+
         if (result.data.username && result.data.username.length > 0) {
           dispatch(changeUser(result.data));
         } else {
@@ -52,10 +63,13 @@ export const useAuthInit = () => {
       } catch (err) {
         console.error("Auth initialization error:", err);
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     };
     handleUser();
+    return () => {
+      isMounted = false;
+    };
   }, [dispatch]);
 
   return { isLoading };

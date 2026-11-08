@@ -6,71 +6,93 @@ import {
   Clock, 
   Plus
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { LearningUnitResponseDTO } from '@/lib/roadmap';
-import { TaskResponseDTO, TaskStatus } from '@/lib/tasks';
+import { TaskResponseDTO, TaskStatus, deleteTask } from '@/lib/tasks';
 import { TaskCard } from '../dashboard/TaskCard';
 import { AddTaskDialog } from '../dashboard/AddTaskDialog';
+import { EditTaskDialog } from '../dashboard/EditTaskDialog';
 import { Button } from '../ui/button';
 
 interface LearningUnitItemProps {
   unit: LearningUnitResponseDTO;
   index: number;
+  nextTaskId?: number | null;
   onTaskStatusChange: (taskId: number, newStatus: TaskStatus) => void;
   onTaskAdded?: (unitId: number, newTask: TaskResponseDTO) => void;
+  onTaskUpdated?: (unitId: number, updatedTask: TaskResponseDTO) => void;
+  onTaskDeleted?: (unitId: number, taskId: number) => void;
 }
 
 export function LearningUnitItem({
   unit,
   index,
+  nextTaskId,
   onTaskStatusChange,
   onTaskAdded,
+  onTaskUpdated,
+  onTaskDeleted,
 }: LearningUnitItemProps) {
-  const [isOpen, setIsOpen] = useState(index === 0); // First unit expanded by default
+  const [isOpen, setIsOpen] = useState(index === 0);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskResponseDTO | null>(null);
 
   const tasks = unit.tasks || [];
   const completedCount = tasks.filter((t) => t.status === 'COMPLETED').length;
   const isAllCompleted = tasks.length > 0 && completedCount === tasks.length;
   const percent = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
 
+  const totalUnitMinutes = tasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
+  const unitHoursText = totalUnitMinutes > 0 ? `~${Math.round(totalUnitMinutes / 60)} hrs` : 'Self-paced';
+
+  const handleDeleteTask = async (taskId: number) => {
+    try {
+      await deleteTask(taskId);
+      toast.success("Task deleted successfully");
+      if (onTaskDeleted) onTaskDeleted(unit.id, taskId);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete task");
+    }
+  };
+
   return (
-    <div className="rounded-2xl border border-border bg-card/50 overflow-hidden transition-all duration-200 hover:border-primary/20">
+    <div className="rounded-2xl border border-[#282E3B] bg-[#151821] overflow-hidden transition-all duration-200 hover:border-[#8B7CFF]/30">
       {/* Unit Header / Accordion Trigger */}
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-between p-4 sm:p-5 cursor-pointer select-none bg-card hover:bg-muted/30 transition-colors"
+        className="flex items-center justify-between p-4 sm:p-5 cursor-pointer select-none bg-[#151821] hover:bg-[#1B1F2A]/70 transition-colors"
       >
         <div className="flex items-start gap-3 sm:gap-4 min-w-0">
           {/* Status Icon */}
           <div className="mt-0.5 shrink-0">
             {isAllCompleted ? (
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              <CheckCircle2 className="h-5 w-5 text-[#34D399]" />
             ) : (
-              <Circle className="h-5 w-5 text-muted-foreground/40" />
+              <Circle className="h-5 w-5 text-[#70798B]/50" />
             )}
           </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#8B7CFF] bg-[#24203C] px-2.5 py-0.5 rounded-full border border-[#8B7CFF]/25">
                 Topic {index + 1}
               </span>
-              <span className="text-xs text-muted-foreground flex items-center gap-1 font-medium">
+              <span className="text-xs text-[#969DAD] flex items-center gap-1 font-medium">
                 <Clock className="h-3 w-3" />
-                {unit.description ? '~3-4 hrs' : 'Self-paced'}
+                {unitHoursText}
               </span>
-              <span className="text-xs text-muted-foreground font-semibold">
-                • {completedCount}/{tasks.length} Completed ({percent}%)
+              <span className="text-xs text-[#969DAD] font-semibold">
+                • {completedCount}/{tasks.length} Done ({percent}%)
               </span>
             </div>
 
-            <h3 className="text-base sm:text-lg font-heading font-bold text-foreground line-clamp-1">
+            <h3 className="text-base sm:text-lg font-semibold text-[#F4F5F8] line-clamp-1">
               {unit.title}
             </h3>
 
             {unit.description && (
-              <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5 max-w-2xl">
+              <p className="text-xs text-[#969DAD] line-clamp-2 mt-0.5 max-w-2xl">
                 {unit.description}
               </p>
             )}
@@ -81,18 +103,18 @@ export function LearningUnitItem({
         <div className="flex items-center gap-3 shrink-0 ml-2">
           {/* Progress Mini Bar */}
           <div className="hidden sm:flex flex-col items-end gap-1">
-            <div className="w-24 h-1.5 bg-secondary rounded-full overflow-hidden">
+            <div className="w-24 h-1.5 bg-[#090B10] rounded-full overflow-hidden border border-[#202530]">
               <div
-                className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                className="h-full bg-[#34D399] rounded-full transition-all duration-300"
                 style={{ width: `${percent}%` }}
               />
             </div>
-            <span className="text-[10px] text-muted-foreground font-medium">{percent}%</span>
+            <span className="text-[10px] text-[#969DAD] font-medium">{percent}%</span>
           </div>
 
           <ChevronDown
             className={cn(
-              "h-5 w-5 text-muted-foreground transition-transform duration-200",
+              "h-5 w-5 text-[#969DAD] transition-transform duration-200",
               isOpen && "rotate-180"
             )}
           />
@@ -101,16 +123,19 @@ export function LearningUnitItem({
 
       {/* Accordion Body: Tasks List */}
       {isOpen && (
-        <div className="p-4 sm:p-5 pt-0 border-t border-border/40 bg-background/40 space-y-3 animate-fade-in">
+        <div className="p-4 sm:p-5 pt-0 border-t border-[#202530] bg-[#0D0F15]/40 space-y-3">
           <div className="flex items-center justify-between pt-3 pb-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#969DAD]">
               Tasks ({tasks.length})
             </p>
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setIsAddModalOpen(true)}
-              className="h-7 text-xs font-medium text-primary hover:text-primary gap-1 px-2.5 rounded-lg hover:bg-primary/10"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsAddModalOpen(true);
+              }}
+              className="h-7 text-xs font-medium text-[#8B7CFF] hover:text-[#9B8EFF] gap-1 px-2.5 rounded-lg hover:bg-[#24203C]/40"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Task
@@ -123,20 +148,23 @@ export function LearningUnitItem({
                 <TaskCard
                   key={task.id}
                   task={task}
+                  isNext={task.id === nextTaskId}
                   onStatusChange={onTaskStatusChange}
+                  onEdit={(t) => setEditingTask(t)}
+                  onDelete={handleDeleteTask}
                 />
               ))}
             </div>
           ) : (
-            <div className="p-6 text-center border border-dashed rounded-xl border-border/80">
-              <p className="text-xs text-muted-foreground mb-3">
+            <div className="p-6 text-center border border-dashed rounded-xl border-[#282E3B] bg-[#151821]/30">
+              <p className="text-xs text-[#969DAD] mb-3">
                 No tasks added to this topic yet.
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setIsAddModalOpen(true)}
-                className="h-8 text-xs gap-1.5"
+                className="h-8 text-xs gap-1.5 border-[#282E3B] text-[#F4F5F8] hover:bg-[#1B1F2A]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add First Task
@@ -148,11 +176,26 @@ export function LearningUnitItem({
 
       {/* Add Task Modal */}
       <AddTaskDialog
-        unitId={unit.id}
-        unitTitle={unit.title}
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        onTaskAdded={(newTask) => onTaskAdded && onTaskAdded(unit.id, newTask)}
+        unitId={unit.id}
+        unitTitle={unit.title}
+        onTaskAdded={(newTask) => {
+          if (onTaskAdded) onTaskAdded(unit.id, newTask);
+          setIsAddModalOpen(false);
+        }}
+      />
+
+      {/* Edit Task Modal */}
+      <EditTaskDialog
+        task={editingTask}
+        isOpen={!!editingTask}
+        onClose={() => setEditingTask(null)}
+        onTaskUpdated={(updated) => {
+          if (onTaskUpdated) onTaskUpdated(unit.id, updated);
+          toast.success("Task updated successfully");
+          setEditingTask(null);
+        }}
       />
     </div>
   );
