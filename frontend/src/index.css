@@ -4,87 +4,73 @@
 
 @layer base {
   :root {
-    --background: 240 10% 4%; /* Near black */
-    --foreground: 240 5% 96%;
-    --card: 240 10% 6%;
-    --card-foreground: 240 5% 96%;
-    --popover: 240 10% 6%;
-    --popover-foreground: 240 5% 96%;
+    --background: 223 28% 5%; /* #090B10 */
+    --foreground: 225 20% 96%; /* #F4F5F8 */
+    --card: 225 22% 11%; /* #151821 */
+    --card-foreground: 225 20% 96%;
+    --popover: 224 22% 14%; /* #1B1F2A */
+    --popover-foreground: 225 20% 96%;
     
-    /* Semantic Colors */
-    --primary: 221 83% 53%; /* Blue - Primary actions */
-    --primary-foreground: 210 40% 98%;
+    /* Semantic Colors: Violet Brand Accent */
+    --primary: 247 100% 74%; /* #8B7CFF */
+    --primary-foreground: 0 0% 100%;
     
-    --intelligence: 262 83% 58%; /* Violet - AI / Milestones */
-    --intelligence-foreground: 210 40% 98%;
+    --secondary: 225 22% 11%; /* #151821 */
+    --secondary-foreground: 225 20% 96%;
+    
+    --muted: 224 23% 16%; /* #202533 */
+    --muted-foreground: 222 12% 63%; /* #969DAD */
+    
+    --accent: 249 30% 18%; /* #24203C - subtle violet */
+    --accent-foreground: 247 100% 74%;
+    
+    --destructive: 0 91% 71%; /* #F87171 */
+    --destructive-foreground: 0 0% 100%;
+    
+    --success: 158 64% 52%; /* #34D399 */
+    --success-foreground: 0 0% 100%;
+    
+    --warning: 43 96% 56%; /* #FBBF24 */
+    --warning-foreground: 223 28% 5%;
 
-    --success: 142 71% 45%; /* Green - Complete */
-    /* We still provide a light mode fallback, but it's not the primary focus */
-    --background: 0 0% 100%;
-    --foreground: 240 10% 4%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 4%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 4%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 240 5% 96%;
-    --secondary-foreground: 240 6% 10%;
-    --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%;
-    --accent: 258 90% 66%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 142 71% 45%;
-    --success-foreground: 210 40% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 210 40% 98%;
-    --intelligence: 258 90% 66%;
-    --intelligence-foreground: 210 40% 98%;
-    --border: 240 6% 90%;
-    --input: 240 6% 90%;
-    --ring: 217 91% 60%;
+    --border: 221 19% 19%; /* #282E3B */
+    --input: 221 19% 19%;
+    --ring: 247 100% 74%; /* #8B7CFF */
     --radius: 0.75rem;
   }
 
   .dark {
-    /* Premium, deep dark theme */
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 6%;
-    --popover-foreground: 0 0% 98%;
+    --background: 223 28% 5%; /* #090B10 */
+    --foreground: 225 20% 96%; /* #F4F5F8 */
+    --card: 225 22% 11%; /* #151821 */
+    --card-foreground: 225 20% 96%;
+    --popover: 224 22% 14%; /* #1B1F2A */
+    --popover-foreground: 225 20% 96%;
     
-    /* Semantic Colors */
-    --primary: 217 91% 60%; /* Blue */
-    --primary-foreground: 0 0% 98%;
+    --primary: 247 100% 74%; /* #8B7CFF */
+    --primary-foreground: 0 0% 100%;
     
-    --secondary: 240 6% 10%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 225 22% 11%;
+    --secondary-foreground: 225 20% 96%;
     
-    --muted: 240 5% 15%;
-    --muted-foreground: 240 5% 65%;
+    --muted: 224 23% 16%; /* #202533 */
+    --muted-foreground: 222 12% 63%; /* #969DAD */
     
-    --accent: 258 90% 66%; /* Violet */
-    --accent-foreground: 0 0% 98%;
+    --accent: 249 30% 18%; /* #24203C */
+    --accent-foreground: 247 100% 74%;
     
-    --destructive: 0 84% 60%; /* Red */
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 91% 71%; /* #F87171 */
+    --destructive-foreground: 0 0% 100%;
     
-    --success: 142 71% 45%; /* Green */
-    --success-foreground: 0 0% 98%;
+    --success: 158 64% 52%; /* #34D399 */
+    --success-foreground: 0 0% 100%;
     
-    --warning: 38 92% 50%; /* Orange */
-    --warning-foreground: 0 0% 98%;
+    --warning: 43 96% 56%; /* #FBBF24 */
+    --warning-foreground: 223 28% 5%;
 
-    --intelligence: 258 90% 66%; /* Intelligence / AI */
-    --intelligence-foreground: 0 0% 98%;
-
-    --border: 240 6% 12%;
-    --input: 240 6% 12%;
-    --ring: 217 91% 60%;
+    --border: 221 19% 19%; /* #282E3B */
+    --input: 221 19% 19%;
+    --ring: 247 100% 74%;
   }
 
   * {

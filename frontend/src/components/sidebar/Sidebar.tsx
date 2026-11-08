@@ -1,10 +1,25 @@
-import { ChevronsLeft, MenuIcon, Home, Users, Package, Settings, Zap, LogOut } from 'lucide-react';
+import { 
+  ChevronsLeft, 
+  MenuIcon, 
+  Home, 
+  PlusCircle, 
+  Target, 
+  Zap, 
+  LogOut, 
+  CalendarDays, 
+  CheckSquare, 
+  BarChart3, 
+  Settings, 
+  Briefcase 
+} from 'lucide-react';
 import { ElementRef, useRef, useState, useEffect } from 'react';
 import { useMediaQuery } from 'usehooks-ts';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import axios from 'axios';
+import { changeUser } from '@/redux/slices/userSlice';
+import { fetchUserGoals, GoalResponseDTO } from '@/lib/goals';
 import {
   Popover,
   PopoverContent,
@@ -12,15 +27,30 @@ import {
 } from "@/components/ui/popover";
 import { Button } from '../ui/button';
 import type { RootState } from '@/redux/store';
-const NAV_ITEMS = [
-  { icon: Home, label: 'Home', href: '/home' },
-  { icon: Users, label: 'Customers', href: '#' },
-  { icon: Package, label: 'Products', href: '#' },
-  { icon: Settings, label: 'Settings', href: '#' },
+
+const WORKSPACE_NAV = [
+  { icon: Home, label: 'Overview', href: '/home' },
+  { icon: CheckSquare, label: 'My Day', href: '/my-day' },
+  { icon: BarChart3, label: 'Analytics', href: '/analytics' },
 ];
+
+const PERSONAL_NAV = [
+  { icon: CalendarDays, label: 'Weekly Review', href: '/weekly-review' },
+];
+
+const getGoalIcon = (domain?: string) => {
+  switch (domain?.toUpperCase()) {
+    case 'INTERVIEW_PREP': return Target;
+    case 'LEARN_TECHNOLOGY': return Zap;
+    case 'CAREER_SWITCH': return Briefcase;
+    default: return Target;
+  }
+};
 
 function Sidebar() {
   const user = useSelector((state: RootState) => state.user);
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const isMobile = useMediaQuery("(max-width: 768px)");
   const isResizingRef = useRef(false);
@@ -28,6 +58,37 @@ function Sidebar() {
   const navbarRef = useRef<ElementRef<"div">>(null);
   const [isResetting, setIsResetting] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(isMobile);
+
+  const [goals, setGoals] = useState<GoalResponseDTO[]>([]);
+  const [loadingGoals, setLoadingGoals] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadGoals = async () => {
+      try {
+        const data = await fetchUserGoals();
+        if (isMounted) {
+          setGoals(data);
+        }
+      } catch (err) {
+        console.warn("Could not load user goals for sidebar:", err);
+      } finally {
+        if (isMounted) setLoadingGoals(false);
+      }
+    };
+    loadGoals();
+
+    // Refresh sidebar goals whenever a goal is created or deleted
+    const handleGoalsUpdated = () => {
+      loadGoals();
+    };
+    window.addEventListener("goals-updated", handleGoalsUpdated);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener("goals-updated", handleGoalsUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     if (isMobile) collapse();
@@ -42,11 +103,12 @@ function Sidebar() {
     document.addEventListener("mouseup", handleMouseUp);
   };
 
-  const handleMouseMove = (event: MouseEvent) => {
+  const handleMouseMove = (event: Event) => {
+    const mouseEvent = event as MouseEvent;
     if (!isResizingRef.current) return;
-    let newWidth = event.clientX;
-    if (newWidth < 240) newWidth = 240;
-    if (newWidth > 480) newWidth = 480;
+    let newWidth = mouseEvent.clientX;
+    if (newWidth < 220) newWidth = 220;
+    if (newWidth > 400) newWidth = 400;
     if (sidebarRef.current && navbarRef.current) {
       sidebarRef.current.style.width = newWidth + "px";
       navbarRef.current.style.width = newWidth + "px";
@@ -66,9 +128,9 @@ function Sidebar() {
       setIsCollapsed(false);
       setIsResetting(true);
       sidebarRef.current.style.width = isMobile ? "100%" : "240px";
-      navbarRef.current.style.setProperty("width", isMobile ? "0" : "Calc(100%-480px)");
+      navbarRef.current.style.setProperty("width", isMobile ? "0" : "Calc(100%-240px)");
       navbarRef.current.style.setProperty("left", isMobile ? "100%" : "240px");
-      setTimeout(() => setIsResetting(false), 300);
+      setTimeout(() => setIsResetting(false), 200);
     }
   };
 
@@ -79,20 +141,19 @@ function Sidebar() {
       sidebarRef.current.style.width = "0";
       navbarRef.current.style.setProperty("width", "100%");
       navbarRef.current.style.setProperty("left", "0");
-      setTimeout(() => setIsResetting(false), 300);
+      setTimeout(() => setIsResetting(false), 200);
     }
   };
 
   const Logout = async () => {
-    const sendReqConfig = {
-      method: "GET",
-      url: "/api/logout",
-    };
     try {
-      await axios(sendReqConfig);
-      window.location.reload();
+      await axios.get("/api/logout");
+      dispatch(changeUser({ username: "", email: "", name: "" }));
+      navigate('/login');
     } catch (err) {
       console.log("Error : ", err);
+      dispatch(changeUser({ username: "", email: "", name: "" }));
+      navigate('/login');
     }
   };
 
@@ -104,119 +165,212 @@ function Sidebar() {
         ref={sidebarRef}
         id="sidebar"
         className={cn(
-          "group/sidebar h-full overflow-y-auto relative flex w-60 flex-col z-[99999]",
-          isResetting && "transition-all ease-in-out duration-300",
+          "group/sidebar h-full overflow-y-auto relative flex w-60 flex-col z-[99999] select-none",
+          isResetting && "transition-all ease-in-out duration-200",
           isMobile && "w-0"
         )}
       >
-        <div className="flex h-full flex-col border-r border-border bg-background px-3 py-4">
+        <div className="flex h-full flex-col border-r border-[#282E3B] bg-[#0D0F15] px-3 py-4 text-[#F4F5F8]">
           {/* Collapse button */}
           <div
             onClick={collapse}
             role="button"
             className={cn(
-              "h-7 w-7 flex items-center justify-center text-muted-foreground rounded-lg hover:bg-accent absolute top-3 right-2 opacity-0 group-hover/sidebar:opacity-100 transition-all cursor-pointer",
+              "h-7 w-7 flex items-center justify-center text-[#70798B] rounded-lg hover:bg-[#1B1F2A] hover:text-[#F4F5F8] absolute top-3 right-2 opacity-0 group-hover/sidebar:opacity-100 transition-all cursor-pointer",
               isMobile && "opacity-100"
             )}
+            title="Collapse sidebar"
           >
-            <ChevronsLeft className="h-5 w-5" />
+            <ChevronsLeft className="h-4 w-4" />
           </div>
 
           {/* Brand */}
-          <div className="mb-8 flex items-center gap-3 px-3 py-2 mt-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent shadow-lg shadow-primary/20">
-              <Zap className="h-5 w-5 text-white" />
+          <Link to="/home" className="mb-6 flex items-center gap-2.5 px-2 py-1 mt-1">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#8B7CFF] text-[#090B10] shadow-sm font-bold">
+              <Zap className="h-4 w-4 fill-current stroke-[2.5]" />
             </div>
-            <span className="text-xl font-heading font-bold tracking-tight text-foreground">
-              NoExcuse
-            </span>
+            <div className="flex flex-col">
+              <span className="text-sm font-heading font-bold tracking-tight text-[#F4F5F8]">
+                NoExcuse
+              </span>
+              <span className="text-[10px] text-[#70798B] tracking-wide uppercase font-medium">
+                Execution Space
+              </span>
+            </div>
+          </Link>
+
+          {/* Workspace Navigation */}
+          <div className="space-y-4 px-1">
+            <div>
+              <p className="px-2.5 mb-1.5 text-[11px] font-semibold text-[#70798B] uppercase tracking-wider">
+                Workspace
+              </p>
+              <nav className="space-y-0.5">
+                {WORKSPACE_NAV.map((item) => {
+                  const isActive = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.label}
+                      to={item.href}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors relative",
+                        isActive
+                          ? "bg-[#24203C] text-[#8B7CFF] font-semibold"
+                          : "text-[#969DAD] hover:bg-[#151821] hover:text-[#F4F5F8]"
+                      )}
+                    >
+                      <item.icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* My Goals Section */}
+            <div>
+              <div className="flex items-center justify-between px-2.5 mb-1.5 text-[11px] font-semibold text-[#70798B] uppercase tracking-wider">
+                <span>My Goals</span>
+                <Link
+                  to="/goals/create"
+                  className="hover:text-[#8B7CFF] transition-colors p-0.5 rounded"
+                  title="Create new goal"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              <div className="space-y-0.5">
+                {loadingGoals ? (
+                  <div className="px-2.5 py-1.5 text-xs text-[#70798B] animate-pulse">
+                    Loading goals...
+                  </div>
+                ) : goals.length === 0 ? (
+                  <div className="px-2.5 py-3 text-xs text-[#70798B] text-center border border-dashed border-[#282E3B] rounded-lg my-1">
+                    <p>No active goals</p>
+                    <Link
+                      to="/goals/create"
+                      className="text-[#8B7CFF] hover:underline font-semibold block mt-1"
+                    >
+                      + Create Goal
+                    </Link>
+                  </div>
+                ) : (
+                  goals.slice(0, 6).map((g) => {
+                    const isGoalActive = pathname === `/goals/${g.id}`;
+                    const GoalIcon = getGoalIcon(g.domain);
+                    return (
+                      <Link
+                        key={g.id}
+                        to={`/goals/${g.id}`}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors group",
+                          isGoalActive
+                            ? "bg-[#24203C] text-[#8B7CFF] font-semibold"
+                            : "text-[#969DAD] hover:bg-[#151821] hover:text-[#F4F5F8]"
+                        )}
+                        title={g.title}
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <GoalIcon className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]/80 group-hover:text-[#8B7CFF]" />
+                          <span className="truncate">{g.title}</span>
+                        </div>
+                        {g.progress !== undefined && (
+                          <span className="text-[10px] text-[#70798B] shrink-0 font-medium">
+                            {g.progress}%
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Personal Navigation */}
+            <div>
+              <p className="px-2.5 mb-1.5 text-[11px] font-semibold text-[#70798B] uppercase tracking-wider">
+                Personal
+              </p>
+              <nav className="space-y-0.5">
+                {PERSONAL_NAV.map((item) => {
+                  const isActive = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.label}
+                      to={item.href}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors relative",
+                        isActive
+                          ? "bg-[#24203C] text-[#8B7CFF] font-semibold"
+                          : "text-[#969DAD] hover:bg-[#151821] hover:text-[#F4F5F8]"
+                      )}
+                    >
+                      <item.icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
           </div>
 
-          {/* Nav items */}
-          <nav className="space-y-1 px-1">
-            {NAV_ITEMS.map((item) => {
-              const isActive = pathname === item.href;
-              return (
-                <a
-                  key={item.label}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 relative group",
-                    isActive
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                  )}
-                >
-                  {isActive && (
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full bg-primary" />
-                  )}
-                  <item.icon className="h-[18px] w-[18px]" />
-                  <span>{item.label}</span>
-                </a>
-              );
-            })}
-          </nav>
-
-          {/* User section */}
-          <div className="mt-auto border-t border-border pt-4">
-            <div className="flex items-center gap-3 px-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-bold text-white shadow-md shadow-indigo-500/15">
+          {/* User section footer */}
+          <div className="mt-auto border-t border-[#282E3B] pt-3 px-1">
+            <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-[#151821] transition-colors">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1B1F2A] border border-[#282E3B] text-xs font-bold text-[#8B7CFF]">
                 {userInitial}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold truncate">{user.name || 'User'}</p>
-                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                <p className="text-xs font-semibold text-[#F4F5F8] truncate">{user.name || 'User'}</p>
+                <p className="text-[11px] text-[#70798B] truncate">{user.email}</p>
               </div>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="1" />
-                      <circle cx="19" cy="12" r="1" />
-                      <circle cx="5" cy="12" r="1" />
-                    </svg>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-[#70798B] hover:text-[#F4F5F8] hover:bg-transparent">
+                    <Settings className="h-3.5 w-3.5" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="z-[99999] w-48 p-2" align="end">
-                  <Button
-                    variant="ghost"
+                <PopoverContent side="right" className="w-48 p-1.5 bg-[#151821] border-[#282E3B] text-[#F4F5F8]">
+                  <button
                     onClick={Logout}
-                    className="w-full justify-start text-sm font-medium text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-rose-400 hover:bg-[#1B1F2A] transition-colors"
                   >
-                    <LogOut className="h-4 w-4 mr-2" />
-                    Log out
-                  </Button>
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Log Out</span>
+                  </button>
                 </PopoverContent>
               </Popover>
             </div>
           </div>
         </div>
 
-        {/* Resize handle */}
+        {/* Resizer Handle */}
         <div
           onMouseDown={handleMouseDown}
           onClick={resetWidth}
-          className="opacity-0 group-hover/sidebar:opacity-100 transition cursor-ew-resize absolute h-full w-1 bg-primary/10 right-0 top-0"
+          className="opacity-0 group-hover/sidebar:opacity-100 transition cursor-ew-resize absolute h-full w-1 bg-[#282E3B] right-0 top-0"
         />
       </aside>
 
+      {/* Floating Toggle on Mobile / Collapsed */}
       <div
         ref={navbarRef}
         className={cn(
           "absolute top-0 z-[99999] left-60 w-[calc(100%-240px)]",
-          isResetting && "transition-all ease-in-out duration-300",
+          isResetting && "transition-all ease-in-out duration-200",
           isMobile && "left-0 w-full"
         )}
       >
-        <nav className="bg-transparent px-3 py-2 w-full">
-          {isCollapsed && (
+        {isCollapsed && (
+          <nav className="bg-transparent px-3 py-2 w-full">
             <MenuIcon
               onClick={resetWidth}
               role="button"
-              className="h-6 w-6 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              className="h-6 w-6 text-[#969DAD] hover:text-[#F4F5F8] cursor-pointer"
             />
-          )}
-        </nav>
+          </nav>
+        )}
       </div>
     </div>
   );

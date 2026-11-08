@@ -1,14 +1,11 @@
-import Sidebar from '@/components/sidebar/Sidebar';
+import AppLayout from '@/components/layout/AppLayout';
 import Home from '@/components/home/Home';
 
 function Home_page() {
   return (
-    <div className="h-full flex bg-background">
-      <Sidebar />
-      <main className="flex-1 h-screen overflow-y-auto">
-        <Home />
-      </main>
-    </div>
+    <AppLayout>
+      <Home />
+    </AppLayout>
   );
 }
 

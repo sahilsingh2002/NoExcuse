@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import java.util.List;
 import com.syshtum.noexcuse.model.roadmap.LearningUnit;
+import com.syshtum.noexcuse.model.roadmap.Task;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -26,13 +27,20 @@ public class CreateRoadmapRequestDTO {
         private String description;
         private Double estimatedHours;
         private Integer targetDays;
-        
+        private List<TaskRequestDTO> tasks;
         public LearningUnit toLearningUnit() {
             LearningUnit learningUnit = new LearningUnit();
             learningUnit.setTitle(title);
             learningUnit.setDescription(description);
             learningUnit.setEstimatedHours(estimatedHours);
             learningUnit.setTargetDays(targetDays);
+            if(this.tasks != null){
+                int taskOrder = 0;
+                for(TaskRequestDTO taskDTO : this.tasks){
+                    Task task = taskDTO.toTask(taskOrder++);
+                    learningUnit.addTask(task);
+                }
+            }
             return learningUnit;
         }
     }

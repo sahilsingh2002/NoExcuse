@@ -938,11 +938,36 @@ Track these from Day 1. Everything else (30-day retention, assessment trends, pl
 
 ---
 
-# 28. DEVELOPMENT PHILOSOPHY
+# 28. DEVELOPMENT PHILOSOPHY & LEARNING OBJECTIVES
 
-I am building this while learning Spring Boot.
+I am building this both as a real-world product and as an intensive, hands-on vehicle to master backend engineering, distributed systems, cloud infrastructure, and modern developer technologies for long-term career growth.
 
-Therefore:
+### Target Technology Competencies to Learn:
+1. **Asynchronous Processing & Message Queues:**
+   * `@Async`, thread pools (`ThreadPoolTaskExecutor`), and `CompletableFuture`.
+   * **Message Queues (RabbitMQ):** Decoupled event-driven background processing (e.g. async AI roadmap generation, email/notification dispatchers, high-volume activity logging).
+   * Spring Scheduled cron jobs (`@Scheduled`) for nightly streak evaluations and scheduled reminder nudges.
+
+2. **Cloud Object Storage (AWS S3):**
+   * Direct-to-cloud uploads using **S3 Presigned URLs** (e.g., "Proof of Work" task completion screenshots and user profile avatars).
+   * AWS SDK for Java v2, IAM policies, and bucket lifecycle management.
+
+3. **Caching & In-Memory Data Stores (Redis):**
+   * Distributed caching with `@Cacheable` / `@CacheEvict` for dashboard stats, streak metrics, and user goals.
+   * Cache invalidation patterns, TTLs, and rate limiting.
+
+4. **DevOps, Containerization & Cloud Deployment:**
+   * Multi-stage `Dockerfile` (Spring Boot JRE Alpine + Vite/Nginx frontend).
+   * `docker-compose.yml` orchestrating Backend, Frontend, PostgreSQL, RabbitMQ, and Redis locally.
+   * Production deployment to AWS (EC2/ECS, RDS PostgreSQL, VPC setup).
+   * Automated CI/CD pipeline using GitHub Actions (test on push, auto-deploy on merge).
+
+5. **Open Exploration for Emerging & High-Value Technologies:**
+   * This project is explicitly open to adopting other technologies when a good learning or architectural opportunity arises — including WebSockets/SSE for real-time roadmap streaming, Elasticsearch / Vector search for problem discovery, gRPC, or external third-party API integrations (e.g., LeetCode/GitHub sync).
+
+### Principles When Introducing Advanced Tech:
+* **Attach to real problems:** Do not shoehorn complex systems into simple CRUD queries. Introduce them where they solve real bottlenecks or model real-world architectures.
+* **Explain the mechanics:** Explain what problem it solves, how it works under the hood, and how it is implemented in industry production environments.
 
 Prefer:
 
@@ -954,15 +979,13 @@ Prefer:
 
 Avoid:
 
-* overengineering
+* overengineering without educational or product justification
 * premature abstraction
-* infrastructure for hypothetical scale
-* unnecessary libraries
-* huge generated implementations
+* huge unexplainable generated implementations
 
 I want to understand why things work.
 
-When introducing a new Spring concept, explain:
+When introducing a new Spring concept or cloud technology, explain:
 
 1. What problem it solves
 2. How it works

@@ -4,6 +4,7 @@ import com.syshtum.noexcuse.model.goal.Goal;
 import com.syshtum.noexcuse.model.goal.GoalDifficulty;
 import com.syshtum.noexcuse.model.goal.GoalDomain;
 import com.syshtum.noexcuse.model.goal.GoalStatus;
+import com.syshtum.noexcuse.model.roadmap.Task;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -29,6 +30,10 @@ public class GoalResponseDTO {
     private LocalDateTime createdAt;
     private GoalDifficulty difficultyLevel;
     private Long userId;
+    private Integer progress;
+    private String nextTaskTitle;
+    private Long nextTaskId;
+    private Integer nextTaskDurationMinutes;
 
     public GoalResponseDTO(Goal goal) {
         this.id = goal.getId();

@@ -36,7 +36,7 @@ public class GoalController {
         return ResponseEntity.ok(goalService.getGoalDomains());
     }
     
-    @GetMapping("/{domain}")
+    @GetMapping("/{domain:[a-zA-Z_]+}")
     public ResponseEntity<List<?>> getGoalsByDomain(
         @PathVariable String domain
     ) {
@@ -56,7 +56,12 @@ public class GoalController {
        return ResponseEntity.status(HttpStatus.CREATED).body(goal);
     }
 
-    @GetMapping("/")
+    @GetMapping("/{goalId:[0-9]+}")
+    public ResponseEntity<GoalResponseDTO> getGoalById(@PathVariable Long goalId) {
+        return ResponseEntity.ok(goalService.getGoalById(goalId));
+    }
+
+    @GetMapping({"", "/"})
     public ResponseEntity<List<GoalResponseDTO>> getUserGoals(@AuthenticationPrincipal User user) {
         List<GoalResponseDTO> userGoals = goalService.getUserGoals(user);
         return ResponseEntity.ok(userGoals);
