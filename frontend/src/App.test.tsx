@@ -1,11 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 import { BrowserRouter } from 'react-router-dom';
-import { ThemeProvider as ThemeProviderFromComponents } from './components/theme-provider';
-import { LoadingSpinner } from './components/LoadingSpinner';
 import axios from 'axios';
 import { useSelector, useDispatch } from 'react-redux';
-import { changeUser } from './redux/slices/userSlice';
 import { vi, Mock } from 'vitest';
 
 // Mock axios
