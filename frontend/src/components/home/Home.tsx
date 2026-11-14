@@ -19,7 +19,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { fetchUserGoals, GoalResponseDTO } from "@/lib/goals";
 import type { RootState } from "@/redux/store";
-import { updateTaskStatus, fetchStreak } from "@/lib/tasks";
+import { updateTaskStatus, fetchStreak, startFocusSession } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 
 const IMAGES = {
@@ -303,7 +303,13 @@ export default function Home() {
               {/* Actions */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
                 <Button
-                  onClick={() => navigate('/my-day')}
+                  onClick={() => {
+                    if (priorityGoalWithTask?.nextTaskId) {
+                      startFocusSession(priorityGoalWithTask.nextTaskId, navigate);
+                    } else {
+                      navigate('/my-day');
+                    }
+                  }}
                   size="sm"
                   className="h-9 px-4 text-xs font-semibold rounded-xl bg-[#8B7CFF] hover:bg-[#9B8EFF] text-[#090B10] gap-1.5 transition-all shadow-sm"
                 >
@@ -483,20 +489,33 @@ export default function Home() {
                         <p className="text-xs font-semibold text-[#F4F5F8] truncate flex-1">
                           {goal.nextTaskTitle}
                         </p>
-                        <button
-                          type="button"
-                          disabled={completingTaskId === goal.nextTaskId}
-                          onClick={(e) => handleQuickCompleteTask(e, goal.nextTaskId!)}
-                          className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md bg-[#34D399]/10 text-[#34D399] border border-[#34D399]/20 hover:bg-[#34D399]/20 transition-all"
-                          title="Mark task done"
-                        >
-                          {completingTaskId === goal.nextTaskId ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Check className="h-3 w-3 stroke-[2.5]" />
-                          )}
-                          Done
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startFocusSession(goal.nextTaskId!, navigate);
+                            }}
+                            className="p-1 text-[#8B7CFF] hover:bg-[#8B7CFF]/20 rounded-md transition-all"
+                            title="Start focus timer for this task"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={completingTaskId === goal.nextTaskId}
+                            onClick={(e) => handleQuickCompleteTask(e, goal.nextTaskId!)}
+                            className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md bg-[#34D399]/10 text-[#34D399] border border-[#34D399]/20 hover:bg-[#34D399]/20 transition-all"
+                            title="Mark task done"
+                          >
+                            {completingTaskId === goal.nextTaskId ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Check className="h-3 w-3 stroke-[2.5]" />
+                            )}
+                            Done
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <p className="text-xs text-[#70798B] flex items-center gap-1">

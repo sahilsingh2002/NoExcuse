@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Check, 
   Clock, 
   ExternalLink, 
   Code2, 
   BookOpen, 
-  PlayCircle, 
+  PlayCircle,
+  Play,
   Target, 
   RefreshCw,
   Sparkles,
@@ -13,7 +15,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TaskResponseDTO, TaskStatus, TaskType } from '@/lib/tasks';
+import { TaskResponseDTO, TaskStatus, TaskType, startFocusSession } from '@/lib/tasks';
 
 // Type visual badge configuration
 const TYPE_CONFIG: Record<TaskType, { label: string; icon: React.ComponentType<{ className?: string }>; badgeClass: string }> = {
@@ -54,6 +56,7 @@ export interface TaskCardProps {
 }
 
 export function TaskCard({ task, isNext, onStatusChange, onComplete, onEdit, onDelete }: TaskCardProps) {
+  const navigate = useNavigate();
   const isCompleted = task.status === 'COMPLETED';
   const [isUpdating, setIsUpdating] = useState(false);
 
@@ -158,8 +161,27 @@ export function TaskCard({ task, isNext, onStatusChange, onComplete, onEdit, onD
         </div>
       </div>
 
-      {/* Actions (External Link, Edit, Delete) */}
+      {/* Actions (Focus Timer, External Link, Edit, Delete) */}
       <div className="flex items-center gap-1 shrink-0">
+        {!isCompleted && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              startFocusSession(task.id, navigate);
+            }}
+            className={cn(
+              "p-1.5 rounded-lg transition-all",
+              isNext
+                ? "text-[#8B7CFF] hover:bg-[#8B7CFF]/20"
+                : "text-[#969DAD] hover:text-[#8B7CFF] hover:bg-[#1B1F2A]"
+            )}
+            title="Start focus timer for this task"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+          </button>
+        )}
+
         {task.externalUrl && (
           <a
             href={task.externalUrl}

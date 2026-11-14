@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   CheckSquare, 
   Check, 
@@ -43,6 +43,7 @@ const TIMER_STORAGE_KEY = 'noexcuse_focus_timer';
 
 export function MyDay_page() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [goals, setGoals] = useState<GoalResponseDTO[]>([]);
   const [allTasks, setAllTasks] = useState<TaskWithGoal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,27 +56,45 @@ export function MyDay_page() {
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Restore Timer from localStorage
+  // Restore Timer from localStorage or URL parameter
   useEffect(() => {
     try {
+      const urlTaskIdStr = searchParams.get('focusTask');
+      const urlTaskId = urlTaskIdStr ? Number(urlTaskIdStr) : null;
+
       const saved = localStorage.getItem(TIMER_STORAGE_KEY);
       if (saved) {
         const parsed: SavedTimer = JSON.parse(saved);
         if (parsed && typeof parsed.elapsedSeconds === 'number') {
-          setActiveTimerTaskId(parsed.taskId);
-          let currentElapsed = parsed.elapsedSeconds;
-          if (parsed.isRunning && parsed.lastTimestamp) {
-            const deltaSeconds = Math.max(0, Math.floor((Date.now() - parsed.lastTimestamp) / 1000));
-            currentElapsed += deltaSeconds;
+          const targetTaskId = urlTaskId || parsed.taskId;
+          setActiveTimerTaskId(targetTaskId);
+
+          if (targetTaskId === parsed.taskId) {
+            let currentElapsed = parsed.elapsedSeconds;
+            if (parsed.isRunning && parsed.lastTimestamp) {
+              const deltaSeconds = Math.max(0, Math.floor((Date.now() - parsed.lastTimestamp) / 1000));
+              currentElapsed += deltaSeconds;
+            }
+            setElapsedSeconds(currentElapsed);
+            setIsTimerRunning(parsed.isRunning);
+          } else {
+            // New task initiated via URL
+            setElapsedSeconds(0);
+            setIsTimerRunning(true);
           }
-          setElapsedSeconds(currentElapsed);
-          setIsTimerRunning(parsed.isRunning);
+          return;
         }
+      }
+
+      if (urlTaskId) {
+        setActiveTimerTaskId(urlTaskId);
+        setElapsedSeconds(0);
+        setIsTimerRunning(true);
       }
     } catch (e) {
       console.warn('Failed to parse focus timer state:', e);
     }
-  }, []);
+  }, [searchParams]);
 
   // Timer Tick & Sync
   useEffect(() => {
@@ -154,9 +173,15 @@ export function MyDay_page() {
     const nextStatus: TaskStatus = currentStatus === 'COMPLETED' ? 'TODO' : 'COMPLETED';
     setUpdatingTaskId(taskId);
 
-    // If completing the task currently being timed, stop the timer
+    // If completing the task currently being timed, record actual duration
+    let actualMinutes: number | undefined = undefined;
     if (nextStatus === 'COMPLETED' && activeTimerTaskId === taskId) {
+      if (elapsedSeconds > 0) {
+        actualMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
+      }
       setIsTimerRunning(false);
+      setElapsedSeconds(0);
+      setActiveTimerTaskId(null);
       localStorage.removeItem(TIMER_STORAGE_KEY);
     }
 
@@ -166,9 +191,10 @@ export function MyDay_page() {
     );
 
     try {
-      await updateTaskStatus(taskId, nextStatus);
+      await updateTaskStatus(taskId, nextStatus, actualMinutes);
       if (nextStatus === 'COMPLETED') {
-        toast.success("Task completed! Next action loaded.");
+        const loggedText = actualMinutes ? ` (${actualMinutes}m focus logged)` : '';
+        toast.success(`Task completed!${loggedText} Next action loaded.`);
       } else {
         toast.info("Task moved back to pending.");
       }
@@ -188,8 +214,16 @@ export function MyDay_page() {
   const { upNextTask, pendingTasks, completedTasks, dailyTargetHours, estimatedTotalHours } = useMemo(() => {
     const pending = allTasks.filter((t) => t.status !== 'COMPLETED');
     const done = allTasks.filter((t) => t.status === 'COMPLETED');
-    const upNext = pending.length > 0 ? pending[0] : null;
-    const remainingPending = pending.slice(1);
+    
+    // If activeTimerTaskId matches a pending task, prioritize that as upNext
+    let upNext = pending.length > 0 ? pending[0] : null;
+    if (activeTimerTaskId) {
+      const activeMatch = pending.find((t) => t.id === activeTimerTaskId);
+      if (activeMatch) {
+        upNext = activeMatch;
+      }
+    }
+    const remainingPending = upNext ? pending.filter((t) => t.id !== upNext.id) : pending;
 
     const totalHoursPlanned = goals.reduce((acc, g) => acc + (g.hoursPerDay || 1), 0);
     const totalMinutes = allTasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
@@ -201,7 +235,7 @@ export function MyDay_page() {
       dailyTargetHours: totalHoursPlanned,
       estimatedTotalHours: (totalMinutes / 60).toFixed(1),
     };
-  }, [allTasks, goals]);
+  }, [allTasks, goals, activeTimerTaskId]);
 
   const totalCount = allTasks.length;
   const completedCount = completedTasks.length;
@@ -571,13 +605,23 @@ export function MyDay_page() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleStartTimer(task.id)}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#24203C] hover:bg-[#8B7CFF] text-[#8B7CFF] hover:text-[#090B10] transition-all flex items-center gap-1"
+                          title="Start focus timer for this task"
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span className="hidden sm:inline text-[11px]">Focus</span>
+                        </button>
+
                         {task.externalUrl && (
                           <a
                             href={task.externalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 text-[#969DAD] hover:text-[#8B7CFF] transition-colors"
+                            className="p-1.5 text-[#969DAD] hover:text-[#8B7CFF] transition-colors rounded-lg hover:bg-[#1B1F2A]"
                             title="Open Link"
                           >
                             <ExternalLink className="h-4 w-4" />
