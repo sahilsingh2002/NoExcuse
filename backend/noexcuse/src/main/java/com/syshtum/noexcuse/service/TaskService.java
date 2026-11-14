@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import com.syshtum.noexcuse.dto.roadmap.TaskResponseDTO;
 import com.syshtum.noexcuse.dto.roadmap.TaskRequestDTO;
 import com.syshtum.noexcuse.repository.roadmap.TaskRepository;
+
+import org.springframework.transaction.annotation.Transactional;
 import com.syshtum.noexcuse.repository.roadmap.LearningUnitRepository;
 import com.syshtum.noexcuse.model.roadmap.LearningUnit;
 import com.syshtum.noexcuse.exception.BadRequestException;
@@ -17,8 +19,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import com.syshtum.noexcuse.dto.streaks.StreakResponseDTO;
+import com.syshtum.noexcuse.events.TaskCompletedEvent;
 import com.syshtum.noexcuse.dto.roadmap.UpdateTaskRequestDTO;
 import com.syshtum.noexcuse.dto.roadmap.MyDayTaskResponseDTO;
+import com.syshtum.noexcuse.repository.activity.ProgressLogRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 
 @Service
@@ -26,6 +31,8 @@ import org.springframework.data.domain.Pageable;
 public class TaskService {
     private final TaskRepository taskRepository;
     private final LearningUnitRepository learningUnitRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final ProgressLogRepository progressLogRepository;
 
     public TaskResponseDTO createTask(Long unitId, TaskRequestDTO taskRequest, User user) {
         LearningUnit learningUnit = learningUnitRepository.findById(unitId)
@@ -39,6 +46,7 @@ public class TaskService {
         return new TaskResponseDTO(taskEntity);
     }
 
+    @Transactional
     public TaskResponseDTO updateTaskStatus(Long taskId, UpdateTaskStatusDTO updateTaskStatusDTO, User user) {
         Task taskEntity = taskRepository.findById(taskId).orElseThrow(() -> new BadRequestException("Task not found"));
         if (!Objects.equals(taskEntity.getLearningUnit().getRoadmap().getGoal().getUser().getId(), user.getId())) {
@@ -47,9 +55,23 @@ public class TaskService {
         taskEntity.setStatus(updateTaskStatusDTO.status());
         if (updateTaskStatusDTO.status() == TaskStatus.COMPLETED) {
             taskEntity.setCompletedAt(LocalDateTime.now());
+            Integer duration = (updateTaskStatusDTO.duration() != null) ? updateTaskStatusDTO.duration()
+                    : taskEntity.getEstimatedDurationMinutes();
+
+            eventPublisher.publishEvent(new TaskCompletedEvent(
+                    taskEntity.getId(),
+                    user,
+                    taskEntity.getLearningUnit().getRoadmap().getGoal().getId(),
+                    taskEntity.getLearningUnit().getId(),
+                    taskEntity.getTitle(),
+                    duration,
+                    LocalDateTime.now()));
         } else
             taskEntity.setCompletedAt(null);
         taskRepository.save(taskEntity);
+        if (updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
+            progressLogRepository.deleteByTaskIdAndUserId(taskEntity.getId(), user.getId());
+        }
         return new TaskResponseDTO(taskEntity);
     }
 

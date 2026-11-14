@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { invalidateActivityCache } from './activity';
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
 
@@ -34,6 +35,7 @@ export interface TaskRequestDTO {
 
 export interface UpdateTaskStatusDTO {
   status: TaskStatus;
+  duration?: number;
 }
 
 export interface UpdateTaskRequestDTO {
@@ -137,18 +139,39 @@ export const deleteTask = async (taskId: number): Promise<void> => {
 
 /**
  * Update the status of an existing task (e.g. mark COMPLETED or IN_PROGRESS)
+ * Optionally passes actual focus duration in minutes for activity logging.
  */
 export const updateTaskStatus = async (
   taskId: number,
-  status: TaskStatus
+  status: TaskStatus,
+  duration?: number
 ): Promise<TaskResponseDTO> => {
+  const payload: { status: TaskStatus; duration?: number } = { status };
+  if (typeof duration === 'number' && duration > 0) {
+    payload.duration = duration;
+  }
   const response = await axios.patch<TaskResponseDTO>(
     `/api/tasks/${taskId}/status`,
-    { status },
+    payload,
     { withCredentials: true }
   );
   invalidateStreakCache();
+  invalidateActivityCache();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('tasks-updated'));
+  }
   return response.data;
+};
+
+export const startFocusSession = (taskId: number, navigate: (path: string) => void) => {
+  const savedTimer = {
+    taskId,
+    elapsedSeconds: 0,
+    isRunning: true,
+    lastTimestamp: Date.now(),
+  };
+  localStorage.setItem('noexcuse_focus_timer', JSON.stringify(savedTimer));
+  navigate(`/my-day?focusTask=${taskId}`);
 };
 
 /**
