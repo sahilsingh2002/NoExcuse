@@ -9,7 +9,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { LearningUnitResponseDTO } from '@/lib/roadmap';
-import { TaskResponseDTO, TaskStatus, deleteTask } from '@/lib/tasks';
+import { TaskResponseDTO, TaskStatus, deleteTask, isActiveCurriculumTask } from '@/lib/tasks';
 import { TaskCard } from '../dashboard/TaskCard';
 import { AddTaskDialog } from '../dashboard/AddTaskDialog';
 import { EditTaskDialog } from '../dashboard/EditTaskDialog';
@@ -39,11 +39,13 @@ export function LearningUnitItem({
   const [editingTask, setEditingTask] = useState<TaskResponseDTO | null>(null);
 
   const tasks = unit.tasks || [];
-  const completedCount = tasks.filter((t) => t.status === 'COMPLETED').length;
-  const isAllCompleted = tasks.length > 0 && completedCount === tasks.length;
-  const percent = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
+  const activeTasks = tasks.filter((t) => isActiveCurriculumTask(t.status));
+  const skippedCount = tasks.filter((t) => t.status === 'SKIPPED').length;
+  const completedCount = activeTasks.filter((t) => t.status === 'COMPLETED').length;
+  const isAllCompleted = activeTasks.length > 0 && completedCount === activeTasks.length;
+  const percent = activeTasks.length === 0 ? 0 : Math.round((completedCount / activeTasks.length) * 100);
 
-  const totalUnitMinutes = tasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
+  const totalUnitMinutes = activeTasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
   const unitHoursText = totalUnitMinutes > 0 ? `~${Math.round(totalUnitMinutes / 60)} hrs` : 'Self-paced';
 
   const handleDeleteTask = async (taskId: number) => {
@@ -83,7 +85,8 @@ export function LearningUnitItem({
                 {unitHoursText}
               </span>
               <span className="text-xs text-[#969DAD] font-semibold">
-                • {completedCount}/{tasks.length} Done ({percent}%)
+                • {completedCount}/{activeTasks.length} Done ({percent}%)
+                {skippedCount > 0 && ` • ${skippedCount} Skipped`}
               </span>
             </div>
 

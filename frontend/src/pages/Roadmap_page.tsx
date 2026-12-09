@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,53 +31,54 @@ export function Roadmap_page() {
   const [isMock, setIsMock] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let isMounted = true;
-    const loadGoal = async () => {
-      const numericId = Number(goalId);
-      
-      try {
-        // Try direct get by ID first
-        try {
-          const directRes = await axios.get<GoalResponseDTO>(`/api/goals/${numericId}`, {
-            withCredentials: true,
-          });
-          if (isMounted && directRes.data) {
-            setGoal(directRes.data);
-            setIsMock(false);
-            setLoading(false);
-            return;
-          }
-        } catch {
-          // Direct fetch failed, fallback to list check
-        }
+  const loadGoal = useCallback(async (isInitial = false) => {
+    const numericId = Number(goalId);
+    if (isInitial) setLoading(true);
 
-        const goals = await fetchUserGoals();
-        const found = goals.find((g) => g.id === numericId);
-        if (isMounted && found) {
-          setGoal(found);
+    try {
+      // Try direct get by ID first
+      try {
+        const directRes = await axios.get<GoalResponseDTO>(`/api/goals/${numericId}`, {
+          withCredentials: true,
+        });
+        if (directRes.data) {
+          setGoal(directRes.data);
           setIsMock(false);
-          setLoading(false);
+          if (isInitial) setLoading(false);
           return;
         }
-      } catch (err) {
-        console.warn("Backend goals fetch skipped or failed, checking demo fallback:", err);
+      } catch {
+        // Direct fetch failed, fallback to list check
       }
 
-      // If backend has no matching goal or is empty, use mock fallback
-      if (isMounted) {
-        const mockMatch = FALLBACK_GOALS[numericId] || FALLBACK_GOALS[1];
-        setGoal(mockMatch);
-        setIsMock(true);
-        setLoading(false);
+      const goals = await fetchUserGoals();
+      const found = goals.find((g) => g.id === numericId);
+      if (found) {
+        setGoal(found);
+        setIsMock(false);
+        if (isInitial) setLoading(false);
+        return;
       }
-    };
+    } catch (err) {
+      console.warn("Backend goals fetch skipped or failed, checking demo fallback:", err);
+    }
 
-    loadGoal();
-    return () => {
-      isMounted = false;
-    };
+    // If backend has no matching goal or is empty, use mock fallback
+    const mockMatch = FALLBACK_GOALS[numericId] || FALLBACK_GOALS[1];
+    setGoal(mockMatch);
+    setIsMock(true);
+    if (isInitial) setLoading(false);
   }, [goalId]);
+
+  useEffect(() => {
+    loadGoal(true);
+
+    const handleGoalsUpdated = () => loadGoal(false);
+    window.addEventListener('goals-updated', handleGoalsUpdated);
+    return () => {
+      window.removeEventListener('goals-updated', handleGoalsUpdated);
+    };
+  }, [loadGoal]);
 
   return (
     <AppLayout>

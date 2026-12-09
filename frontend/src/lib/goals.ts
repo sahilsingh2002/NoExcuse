@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { TaskResponseDTO } from './tasks';
 
 export type GoalDomainOption = {
   displayName: string;
@@ -35,6 +36,43 @@ export type GoalResponseDTO = {
   nextTaskTitle?: string;
   nextTaskDurationMinutes?: number;
 };
+
+export type GoalPaceStatus = 'ON_TRACK' | 'BEHIND' | 'DEADLINE_AT_RISK';
+
+export interface RebalanceOptions {
+  suggestedHoursPerDay: number;
+  suggestedExtendedDate: string;
+  prunableDrillHours: number;
+  prunableTaskCount: number;
+  prunableTasks: TaskResponseDTO[];
+}
+
+export interface GoalPaceResponseDTO {
+  goalId: number;
+  status: GoalPaceStatus;
+  daysRemaining: number;
+  remainingWorkHours: number;
+  currentHoursPerDay: number;
+  requiredHoursPerDay: number;
+  projectedCompletionDate: string;
+  pastSkippedDays: number;
+  options?: RebalanceOptions | null;
+  skippedTasks?: TaskResponseDTO[];
+}
+
+export interface SimulatePaceRequestDTO {
+  suggestedHoursPerDay?: number;
+  simulatedTargetDate?: string;
+  taskIds?: number[];
+  taskIdsToRestore?: number[];
+}
+
+export interface RebalanceGoalRequestDTO {
+  newHoursPerDay?: number;
+  newTargetDate?: string;
+  taskIdsToSkip?: number[];
+  taskIdsToRestore?: number[];
+}
 
 export const fetchGoalDomains = async () => {
   console.log("Fetching goal domains...");
@@ -123,4 +161,40 @@ export const fetchUserGoals = async (forceRefresh: boolean = false): Promise<Goa
     });
 
   return activeGoalsPromise;
+};
+
+export const fetchGoalPace = async (goalId: number): Promise<GoalPaceResponseDTO> => {
+  const response = await axios.get<GoalPaceResponseDTO>(`/api/goals/${goalId}/pace`, {
+    withCredentials: true,
+  });
+  return response.data;
+};
+
+export const simulateGoalPace = async (
+  goalId: number,
+  request: SimulatePaceRequestDTO
+): Promise<GoalPaceResponseDTO> => {
+  const response = await axios.post<GoalPaceResponseDTO>(
+    `/api/goals/${goalId}/pace/simulate`,
+    request,
+    {
+      withCredentials: true,
+    }
+  );
+  return response.data;
+};
+
+export const rebalanceGoal = async (
+  goalId: number,
+  request: RebalanceGoalRequestDTO
+): Promise<GoalPaceResponseDTO> => {
+  const response = await axios.post<GoalPaceResponseDTO>(
+    `/api/goals/${goalId}/pace/rebalance`,
+    request,
+    {
+      withCredentials: true,
+    }
+  );
+  invalidateGoalsCache();
+  return response.data;
 };

@@ -23,6 +23,7 @@ import com.syshtum.noexcuse.repository.goal.GoalRepository;
 import com.syshtum.noexcuse.repository.goal.GoalTemplateRepository;
 import com.syshtum.noexcuse.model.roadmap.TaskStatus;
 import com.syshtum.noexcuse.model.roadmap.Task;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -66,9 +67,12 @@ public class GoalService {
         return goals;
     }
 
-    public GoalResponseDTO getGoalById(Long id) {
+    public GoalResponseDTO getGoalById(Long id, User user) {
         Goal goal = goalRepository.findById(id)
                 .orElseThrow(() -> new BadRequestException("Can't Find Goal with id: " + id));
+        if(!Objects.equals(goal.getUser().getId(),user.getId())) {
+            throw new BadRequestException("You are not authorized to access this goal");
+        }
         return toDTOWithProgress(goal);
     }
 
@@ -123,9 +127,9 @@ public class GoalService {
     }
 
     private GoalResponseDTO toDTOWithProgress(Goal goal) {
-        long total_tasks = taskRepository.countByLearningUnitRoadmapGoalId(goal.getId());
-        long completed_tasks = taskRepository.countByLearningUnitRoadmapGoalIdAndStatus(goal.getId(),TaskStatus.COMPLETED);
-        Task nextTask = taskRepository.findFirstByLearningUnitRoadmapGoalIdAndStatusNotOrderByLearningUnitOrderIndexAscOrderIndexAsc(goal.getId(), TaskStatus.COMPLETED);
+        long total_tasks = taskRepository.countByLearningUnitRoadmapGoalIdAndStatusIn(goal.getId(), List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED));
+        long completed_tasks = taskRepository.countByLearningUnitRoadmapGoalIdAndStatusIn(goal.getId(), List.of(TaskStatus.COMPLETED));
+        Task nextTask = taskRepository.findFirstByLearningUnitRoadmapGoalIdAndStatusInOrderByLearningUnitOrderIndexAscOrderIndexAsc(goal.getId(), List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS));
         GoalResponseDTO goalResponseDTO = new GoalResponseDTO(goal);
         if(nextTask != null){
             goalResponseDTO.setNextTaskTitle(nextTask.getTitle());

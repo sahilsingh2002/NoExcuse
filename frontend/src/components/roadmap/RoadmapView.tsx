@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { 
   Sparkles, 
   Target, 
@@ -8,7 +8,9 @@ import {
   AlertCircle,
   Calendar,
   Zap,
-  Briefcase
+  Briefcase,
+  AlertTriangle,
+  RotateCcw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { 
@@ -18,7 +20,9 @@ import {
   getCuratedStarterRoadmap, 
   DEMO_ROADMAP 
 } from '@/lib/roadmap';
-import { updateTaskStatus, TaskResponseDTO, TaskStatus } from '@/lib/tasks';
+import { updateTaskStatus, TaskResponseDTO, TaskStatus, isActiveCurriculumTask, isPendingActionableTask } from '@/lib/tasks';
+import { fetchGoalPace, GoalPaceResponseDTO, invalidateGoalsCache } from '@/lib/goals';
+import { RebalanceModal } from './RebalanceModal';
 import { toast } from 'sonner';
 import { LearningUnitItem } from './LearningUnitItem';
 
@@ -56,43 +60,54 @@ export function RoadmapView({
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load roadmap from backend
-  useEffect(() => {
+  // Phase 2: Adaptive Pace & Rebalance state
+  const [pace, setPace] = useState<GoalPaceResponseDTO | null>(null);
+  const [rebalanceModalOpen, setRebalanceModalOpen] = useState(false);
+
+  // Load pace helper
+  const loadPace = useCallback(async () => {
+    if (useMockData) return;
+    try {
+      const paceData = await fetchGoalPace(goalId);
+      setPace(paceData);
+    } catch (err) {
+      console.warn("Could not fetch goal pace:", err);
+    }
+  }, [goalId, useMockData]);
+
+  // Load roadmap & pace from backend
+  const loadRoadmap = useCallback(async () => {
     if (useMockData) {
       setRoadmap(DEMO_ROADMAP);
       setLoading(false);
       return;
     }
 
-    let isMounted = true;
-    const loadRoadmap = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await fetchRoadmapByGoalId(goalId);
-        if (isMounted) {
-          setRoadmap(data);
-          if (data && onRoadmapLoaded) onRoadmapLoaded(data);
-          if (data && onTasksChanged) {
-            const allTasks = data.units.flatMap((u) => u.tasks || []);
-            onTasksChanged(allTasks);
-          }
-        }
-      } catch (err: any) {
-        if (isMounted) {
-          console.error("Failed to load roadmap:", err);
-          setError("Could not load roadmap for this goal.");
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
+    setLoading(true);
+    setError(null);
+    try {
+      const [roadmapData] = await Promise.all([
+        fetchRoadmapByGoalId(goalId),
+        loadPace(),
+      ]);
 
+      setRoadmap(roadmapData);
+      if (roadmapData && onRoadmapLoaded) onRoadmapLoaded(roadmapData);
+      if (roadmapData && onTasksChanged) {
+        const allTasks = roadmapData.units.flatMap((u) => u.tasks || []);
+        onTasksChanged(allTasks);
+      }
+    } catch (err: any) {
+      console.error("Failed to load roadmap:", err);
+      setError("Could not load roadmap for this goal.");
+    } finally {
+      setLoading(false);
+    }
+  }, [goalId, useMockData, onRoadmapLoaded, onTasksChanged, loadPace]);
+
+  useEffect(() => {
     loadRoadmap();
-    return () => {
-      isMounted = false;
-    };
-  }, [goalId, useMockData]);
+  }, [loadRoadmap]);
 
   // Generate 1-click starter roadmap
   const handleGenerateStarter = async () => {
@@ -125,6 +140,9 @@ export function RoadmapView({
     if (!roadmap) return;
 
     const previousRoadmap = roadmap;
+    const previousStatus = roadmap.units
+      .flatMap((u) => u.tasks || [])
+      .find((t) => t.id === taskId)?.status;
 
     const updatedUnits = roadmap.units.map((unit) => ({
       ...unit,
@@ -143,8 +161,12 @@ export function RoadmapView({
     if (!useMockData) {
       try {
         await updateTaskStatus(taskId, newStatus);
+        invalidateGoalsCache();
+        await loadPace();
         if (newStatus === 'COMPLETED') {
           toast.success("Task completed! Roadmap progress updated.");
+        } else if (previousStatus === 'SKIPPED' && newStatus === 'TODO') {
+          toast.success("Task restored to active curriculum.");
         } else {
           toast.info("Task marked incomplete.");
         }
@@ -220,19 +242,22 @@ export function RoadmapView({
     }
   };
 
-  // Calculate Roadmap stats & next recommended task
-  const { allTasks, completedTasks, overallProgress, totalHours, nextTaskId } = useMemo(() => {
+  // Calculate Roadmap stats & next recommended task (excluding SKIPPED/CANCELLED)
+  const { activeTaskCount, skippedCount, completedTasks, overallProgress, totalHours, nextTaskId } = useMemo(() => {
     if (!roadmap || !roadmap.units) {
-      return { allTasks: [], completedTasks: 0, overallProgress: 0, totalHours: '0.0', nextTaskId: null };
+      return { activeTaskCount: 0, skippedCount: 0, completedTasks: 0, overallProgress: 0, totalHours: '0.0', nextTaskId: null };
     }
     const tasks = roadmap.units.flatMap((u) => u.tasks || []);
-    const completed = tasks.filter((t) => t.status === 'COMPLETED').length;
-    const progress = tasks.length === 0 ? 0 : Math.round((completed / tasks.length) * 100);
-    const totalMinutes = tasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
+    const activeTasks = tasks.filter((t) => isActiveCurriculumTask(t.status));
+    const skipped = tasks.filter((t) => t.status === 'SKIPPED').length;
+    const completed = activeTasks.filter((t) => t.status === 'COMPLETED').length;
+    const progress = activeTasks.length === 0 ? 0 : Math.round((completed / activeTasks.length) * 100);
+    const totalMinutes = activeTasks.reduce((acc, t) => acc + (t.estimatedDurationMinutes || 0), 0);
     const hours = (totalMinutes / 60).toFixed(1);
-    const next = tasks.find((t) => t.status !== 'COMPLETED')?.id ?? null;
+    const next = tasks.find((t) => isPendingActionableTask(t.status))?.id ?? null;
     return {
-      allTasks: tasks,
+      activeTaskCount: activeTasks.length,
+      skippedCount: skipped,
       completedTasks: completed,
       overallProgress: progress,
       totalHours: hours,
@@ -332,13 +357,35 @@ export function RoadmapView({
                   • {hoursPerDay}h/day
                 </span>
               )}
+
+              {pace && (
+                <button
+                  type="button"
+                  onClick={() => setRebalanceModalOpen(true)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border transition-all cursor-pointer ${
+                    pace.status === 'ON_TRACK'
+                      ? 'bg-[#162B23] text-[#34D399] border-[#34D399]/30 hover:bg-[#162B23]/80'
+                      : pace.status === 'BEHIND'
+                      ? 'bg-[#2B2316] text-[#FBBF24] border-[#FBBF24]/40 hover:bg-[#2B2316]/80'
+                      : 'bg-[#2E1818] text-[#F87171] border-[#F87171]/40 hover:bg-[#2E1818]/80'
+                  }`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  {pace.status === 'ON_TRACK' && 'On Track'}
+                  {pace.status === 'BEHIND' && 'Behind Schedule'}
+                  {pace.status === 'DEADLINE_AT_RISK' && 'Deadline at Risk'}
+                  {(pace.skippedTasks?.length ?? 0) > 0 && ` • ${pace.skippedTasks!.length} Skipped`}
+                  <RotateCcw className="h-3 w-3 ml-0.5 opacity-70" />
+                </button>
+              )}
             </div>
 
             <h1 className="text-xl sm:text-2xl font-semibold text-[#F4F5F8]">
               {goalTitle}
             </h1>
             <p className="text-xs text-[#969DAD]">
-              {roadmap.units.length} Core Topics • {allTasks.length} Tasks Sequential Path
+              {roadmap.units.length} Core Topics • {activeTaskCount} Active Tasks
+              {skippedCount > 0 && ` • ${skippedCount} Skipped`}
             </p>
           </div>
 
@@ -358,13 +405,49 @@ export function RoadmapView({
             </div>
             <div className="text-right shrink-0">
               <span className="text-xs font-bold text-[#F4F5F8] font-mono">
-                {completedTasks}/{allTasks.length}
+                {completedTasks}/{activeTaskCount}
               </span>
               <span className="block text-[10px] text-[#70798B]">tasks done</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Phase 2: Pace Alert Banner */}
+      {pace && pace.status !== 'ON_TRACK' && (
+        <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          pace.status === 'DEADLINE_AT_RISK'
+            ? 'bg-[#2E1818]/60 border-[#F87171]/30 text-[#F87171]'
+            : 'bg-[#2B2316]/60 border-[#FBBF24]/30 text-[#FBBF24]'
+        }`}>
+          <div className="flex items-center gap-3">
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+              pace.status === 'DEADLINE_AT_RISK' ? 'bg-[#3D1D1D] text-[#F87171]' : 'bg-[#3B301A] text-[#FBBF24]'
+            }`}>
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold text-[#F4F5F8]">
+                {pace.status === 'DEADLINE_AT_RISK' ? 'Target Deadline at Risk' : 'Roadmap Behind Schedule'}
+              </h4>
+              <p className="text-xs text-[#969DAD] mt-0.5">
+                {pace.status === 'DEADLINE_AT_RISK'
+                  ? `At current pace, projected finish is ${pace.projectedCompletionDate}. You need ${pace.requiredHoursPerDay?.toFixed(1)}h/day to finish on schedule.`
+                  : `You need ~${pace.requiredHoursPerDay?.toFixed(1)}h/day to stay on schedule for your target date.`}
+                {pace.pastSkippedDays > 0 && ` (${pace.pastSkippedDays} inactive day${pace.pastSkippedDays === 1 ? '' : 's'} logged)`}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => setRebalanceModalOpen(true)}
+            className="h-9 px-4 text-xs font-semibold rounded-xl shrink-0 gap-1.5 bg-[#8B7CFF] hover:bg-[#9B8EFF] text-[#090B10] shadow-md shadow-[#8B7CFF]/20"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Rebalance Pace
+          </Button>
+        </div>
+      )}
 
       {/* 8.2 & 8.3 Units & Topics List */}
       <div className="space-y-4">
@@ -381,6 +464,20 @@ export function RoadmapView({
           />
         ))}
       </div>
+      {/* Phase 2: Rebalance Modal */}
+      {pace && (
+        <RebalanceModal
+          goalId={goalId}
+          initialPace={pace}
+          currentTargetDate={targetDate}
+          isOpen={rebalanceModalOpen}
+          onClose={() => setRebalanceModalOpen(false)}
+          onRebalanced={(newPace) => {
+            setPace(newPace);
+            loadRoadmap();
+          }}
+        />
+      )}
     </div>
   );
 }

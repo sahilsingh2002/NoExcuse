@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.List;
 import com.syshtum.noexcuse.dto.activity.ActivityHistoryResponseDTO;
+import org.springframework.data.repository.query.Param;
 
 public interface ProgressLogRepository extends JpaRepository<ProgressLog, Long> {
 
@@ -25,4 +26,19 @@ public interface ProgressLogRepository extends JpaRepository<ProgressLog, Long> 
     @Transactional
     @Query("DELETE FROM ProgressLog pl WHERE pl.taskId = :taskId AND pl.user.id = :userId")
     void deleteByTaskIdAndUserId(Long taskId, Long userId);
+
+    @Query("""
+            SELECT COUNT(DISTINCT CAST(pl.completedAt AS LocalDate))
+            FROM ProgressLog pl
+            WHERE pl.user.id = :userId AND pl.goalId = :goalId
+            """)
+    long countDistinctActiveDaysByGoalIdAndUserId(@Param("goalId") Long goalId, @Param("userId") Long userId);
+
+    @Query("""
+            SELECT DISTINCT CAST(pl.completedAt AS LocalDate)
+            FROM ProgressLog pl
+            WHERE pl.user.id = :userId
+            ORDER BY CAST(pl.completedAt AS LocalDate) DESC
+            """)
+    List<LocalDate> findDistinctActiveDaysByUserId(@Param("userId") Long userId);
 }

@@ -4,7 +4,8 @@ public enum TaskStatus {
     TODO,
     IN_PROGRESS,
     COMPLETED,
-    CANCELLED;
+    CANCELLED,
+    SKIPPED;
 
     public static TaskStatus fromString(String status) {
         return TaskStatus.valueOf(status.toUpperCase());
