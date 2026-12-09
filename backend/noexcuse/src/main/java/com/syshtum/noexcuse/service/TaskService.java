@@ -25,6 +25,7 @@ import com.syshtum.noexcuse.dto.roadmap.MyDayTaskResponseDTO;
 import com.syshtum.noexcuse.repository.activity.ProgressLogRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
+import com.syshtum.noexcuse.repository.user.UserRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +34,7 @@ public class TaskService {
     private final LearningUnitRepository learningUnitRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ProgressLogRepository progressLogRepository;
+    private final UserRepository userRepository;
 
     public TaskResponseDTO createTask(Long unitId, TaskRequestDTO taskRequest, User user) {
         LearningUnit learningUnit = learningUnitRepository.findById(unitId)
@@ -52,8 +54,9 @@ public class TaskService {
         if (!Objects.equals(taskEntity.getLearningUnit().getRoadmap().getGoal().getUser().getId(), user.getId())) {
             throw new BadRequestException("User does not own this task");
         }
+        boolean wasCompleted = taskEntity.getStatus() == TaskStatus.COMPLETED;
         taskEntity.setStatus(updateTaskStatusDTO.status());
-        if (updateTaskStatusDTO.status() == TaskStatus.COMPLETED) {
+        if (!wasCompleted && updateTaskStatusDTO.status() == TaskStatus.COMPLETED) {
             taskEntity.setCompletedAt(LocalDateTime.now());
             Integer duration = (updateTaskStatusDTO.duration() != null) ? updateTaskStatusDTO.duration()
                     : taskEntity.getEstimatedDurationMinutes();
@@ -66,32 +69,45 @@ public class TaskService {
                     taskEntity.getTitle(),
                     duration,
                     LocalDateTime.now()));
-        } else
+        } 
+        else if (updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
             taskEntity.setCompletedAt(null);
+        }
         taskRepository.save(taskEntity);
-        if (updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
-            progressLogRepository.deleteByTaskIdAndUserId(taskEntity.getId(), user.getId());
+        if (wasCompleted && updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
+            User managedUser = userRepository.findById(user.getId()).orElseThrow(() -> new BadRequestException("User not found"));
+            progressLogRepository.deleteByTaskIdAndUserId(taskEntity.getId(), managedUser.getId());
+            List<LocalDate> activeDays = progressLogRepository.findDistinctActiveDaysByUserId(managedUser.getId());
+            LocalDate latestCompletedAt = activeDays.isEmpty() ? null : activeDays.get(0);
+            managedUser.setLastActiveDate(latestCompletedAt);
+            long currentStreak = 0;
+            LocalDate today = LocalDate.now();
+            if(latestCompletedAt != null) {
+                if(latestCompletedAt.isEqual(today.minusDays(1))) {
+                    today = today.minusDays(1);
+                }
+                for(LocalDate date : activeDays) {
+                    if(date.isEqual(today)) {
+                        currentStreak++;
+                        today = today.minusDays(1);
+                    } else {
+                        break;
+                    }
+                }
+            }
+            managedUser.setCurrentStreak((int) currentStreak);
+            userRepository.save(managedUser);
+
         }
         return new TaskResponseDTO(taskEntity);
     }
 
     public StreakResponseDTO getStreak(User user) {
-        List<LocalDate> dates = taskRepository.findCompletedDatesByUserId(user.getId());
-        if (dates.isEmpty())
-            return new StreakResponseDTO(0);
+        Integer streak = user.getCurrentStreak();
+        LocalDate lastActiveDate = user.getLastActiveDate();
         LocalDate today = LocalDate.now();
-        LocalDate latest = dates.get(0);
-        if (!latest.equals(today) && !latest.equals(today.minusDays(1)))
-            return new StreakResponseDTO(0);
-        int streak = 1;
-        for (int i = 0; i < dates.size() - 1; i++) {
-            LocalDate curr = dates.get(i);
-            LocalDate prev = dates.get(i + 1);
-            if (!curr.minusDays(1).equals(prev))
-                break;
-            streak++;
-        }
-        return new StreakResponseDTO(streak);
+        if(lastActiveDate == null || lastActiveDate.isBefore(today.minusDays(1))) return new StreakResponseDTO(0);
+        return new StreakResponseDTO(streak != null ? streak : 0);
     }
 
     public TaskResponseDTO updateTask(Long taskId, UpdateTaskRequestDTO updateTaskRequest, User user) {

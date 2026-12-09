@@ -21,13 +21,14 @@ import {
 import { toast } from 'sonner';
 import AppLayout from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
-import { fetchUserGoals, GoalResponseDTO } from '@/lib/goals';
+import { fetchUserGoals, GoalResponseDTO, invalidateGoalsCache } from '@/lib/goals';
 import { 
   updateTaskStatus, 
   TaskStatus, 
   fetchStreak, 
   fetchMyDayTasks, 
-  MyDayTaskResponseDTO 
+  MyDayTaskResponseDTO,
+  isPendingActionableTask
 } from '@/lib/tasks';
 
 type TaskWithGoal = MyDayTaskResponseDTO;
@@ -192,6 +193,7 @@ export function MyDay_page() {
 
     try {
       await updateTaskStatus(taskId, nextStatus, actualMinutes);
+      invalidateGoalsCache();
       if (nextStatus === 'COMPLETED') {
         const loggedText = actualMinutes ? ` (${actualMinutes}m focus logged)` : '';
         toast.success(`Task completed!${loggedText} Next action loaded.`);
@@ -212,7 +214,7 @@ export function MyDay_page() {
 
   // Group tasks
   const { upNextTask, pendingTasks, completedTasks, dailyTargetHours, estimatedTotalHours } = useMemo(() => {
-    const pending = allTasks.filter((t) => t.status !== 'COMPLETED');
+    const pending = allTasks.filter((t) => isPendingActionableTask(t.status));
     const done = allTasks.filter((t) => t.status === 'COMPLETED');
     
     // If activeTimerTaskId matches a pending task, prioritize that as upNext

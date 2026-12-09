@@ -1,5 +1,5 @@
 package com.syshtum.noexcuse.dto.streaks;
 
-public record StreakResponseDTO(int streakDays) {
+public record StreakResponseDTO(Integer streakDays) {
 
 }

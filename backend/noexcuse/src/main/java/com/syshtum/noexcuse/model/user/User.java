@@ -10,6 +10,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.LocalDate;
 @Builder
 @Entity
 @Table(
@@ -54,6 +55,13 @@ public class User implements UserDetails {
     @Column
     private UserRole role;
 
+    @Builder.Default
+    @Column(name = "current_streak", nullable = false, columnDefinition = "integer default 0")
+    private Integer currentStreak = 0;
+
+    @Column
+    private LocalDate lastActiveDate;
+
     @Builder.Default // specify lombok to keep default value when built unless specified
     @OneToMany(
         mappedBy = "user",
@@ -66,6 +74,9 @@ public class User implements UserDetails {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (currentStreak == null) {
+            currentStreak = 0;
+        }
     }
 
     @PreUpdate // before updating

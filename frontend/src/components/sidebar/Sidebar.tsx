@@ -12,7 +12,7 @@ import {
   Settings, 
   Briefcase 
 } from 'lucide-react';
-import { ElementRef, useRef, useState, useEffect } from 'react';
+import { ElementRef, useRef, useState, useEffect, useCallback } from 'react';
 import { useMediaQuery } from 'usehooks-ts';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
@@ -90,10 +90,32 @@ function Sidebar() {
     };
   }, []);
 
+  const resetWidth = useCallback(() => {
+    if (sidebarRef.current && navbarRef.current) {
+      setIsCollapsed(false);
+      setIsResetting(true);
+      sidebarRef.current.style.width = isMobile ? "100%" : "240px";
+      navbarRef.current.style.setProperty("width", isMobile ? "0" : "Calc(100%-240px)");
+      navbarRef.current.style.setProperty("left", isMobile ? "100%" : "240px");
+      setTimeout(() => setIsResetting(false), 200);
+    }
+  }, [isMobile]);
+
+  const collapse = useCallback(() => {
+    if (sidebarRef.current && navbarRef.current) {
+      setIsCollapsed(true);
+      setIsResetting(true);
+      sidebarRef.current.style.width = "0";
+      navbarRef.current.style.setProperty("width", "100%");
+      navbarRef.current.style.setProperty("left", "0");
+      setTimeout(() => setIsResetting(false), 200);
+    }
+  }, []);
+
   useEffect(() => {
     if (isMobile) collapse();
     else resetWidth();
-  }, [isMobile]);
+  }, [isMobile, collapse, resetWidth]);
 
   const handleMouseDown = (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
     event.preventDefault();
@@ -123,35 +145,12 @@ function Sidebar() {
     document.removeEventListener("mouseup", handleMouseUp);
   };
 
-  const resetWidth = () => {
-    if (sidebarRef.current && navbarRef.current) {
-      setIsCollapsed(false);
-      setIsResetting(true);
-      sidebarRef.current.style.width = isMobile ? "100%" : "240px";
-      navbarRef.current.style.setProperty("width", isMobile ? "0" : "Calc(100%-240px)");
-      navbarRef.current.style.setProperty("left", isMobile ? "100%" : "240px");
-      setTimeout(() => setIsResetting(false), 200);
-    }
-  };
-
-  const collapse = () => {
-    if (sidebarRef.current && navbarRef.current) {
-      setIsCollapsed(true);
-      setIsResetting(true);
-      sidebarRef.current.style.width = "0";
-      navbarRef.current.style.setProperty("width", "100%");
-      navbarRef.current.style.setProperty("left", "0");
-      setTimeout(() => setIsResetting(false), 200);
-    }
-  };
-
   const Logout = async () => {
     try {
-      await axios.get("/api/logout");
-      dispatch(changeUser({ username: "", email: "", name: "" }));
-      navigate('/login');
+      await axios.post("/api/auth/logout", {}, { withCredentials: true });
     } catch (err) {
       console.log("Error : ", err);
+    } finally {
       dispatch(changeUser({ username: "", email: "", name: "" }));
       navigate('/login');
     }

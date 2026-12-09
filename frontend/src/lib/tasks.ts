@@ -1,7 +1,13 @@
 import axios from 'axios';
 import { invalidateActivityCache } from './activity';
 
-export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED' | 'CANCELLED';
+
+export const isActiveCurriculumTask = (status: TaskStatus): boolean =>
+  status !== 'SKIPPED' && status !== 'CANCELLED';
+
+export const isPendingActionableTask = (status: TaskStatus): boolean =>
+  status === 'TODO' || status === 'IN_PROGRESS';
 
 export type TaskType = 
   | 'SOLVE_PROBLEM' 
