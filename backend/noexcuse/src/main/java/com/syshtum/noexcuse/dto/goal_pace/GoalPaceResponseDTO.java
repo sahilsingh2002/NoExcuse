@@ -16,7 +16,8 @@ public record GoalPaceResponseDTO(
         LocalDate projectedCompletionDate,
         Long pastSkippedDays,
         RebalanceOptions options,
-        List<TaskResponseDTO> skippedTasks
+        List<TaskResponseDTO> skippedTasks,
+        Double paceMultiplier
 ) {
     public record RebalanceOptions(
             Double suggestedHoursPerDay, // Sprint option

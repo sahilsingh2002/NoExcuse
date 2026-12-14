@@ -30,11 +30,13 @@ public class GoalPaceService {
     private final TaskRepository taskRepository;
     private final GoalRepository goalRepository;
     private final ProgressLogRepository progressLogRepository;
-
+    private final ActivityService activityService;
     public GoalPaceResponseDTO getGoalPace(Long goalId, User user) {
         Goal goal = getGoal(goalId, user);
         Long remainingMinutes = taskRepository.getRemainingMinutesForGoal(goalId);
         Double remainingHrs = (remainingMinutes != null ? remainingMinutes : 0L) / 60.0;
+        Double paceMultiplier = activityService.getVelocityAggregate(user);
+        remainingHrs *= paceMultiplier;
         Long daysRemaining = Math.max(1, ChronoUnit.DAYS.between(LocalDate.now(), goal.getTargetDate()));
         double hoursPerDay = safeHours(goal.getHoursPerDay() != null ? goal.getHoursPerDay().doubleValue() : null);
         Double currentHrs = daysRemaining * hoursPerDay;
@@ -62,7 +64,7 @@ public class GoalPaceService {
             double hd = hourdiff;
             List<TaskResponseDTO> prunableTasks = new ArrayList<>();
             for (Task task : tasks) {
-                hd -= task.getEstimatedDurationMinutes() / 60.0;
+                hd -= (task.getEstimatedDurationMinutes() != null ? task.getEstimatedDurationMinutes()*paceMultiplier : 0) / 60.0;
                 prunableTasks.add(new TaskResponseDTO(task));
                 if (hd <= 0){
                     break;
@@ -71,19 +73,20 @@ public class GoalPaceService {
             rebalanceOptions = new GoalPaceResponseDTO.RebalanceOptions(
                     remainingHrs / daysRemaining,
                     projectedCompletionDate,
-                    prunableTasks.stream().mapToDouble(t -> (t.getEstimatedDurationMinutes() != null ? t.getEstimatedDurationMinutes() : 0) / 60.0).sum(),
+                    prunableTasks.stream().mapToDouble(t -> (t.getEstimatedDurationMinutes() != null ? t.getEstimatedDurationMinutes()*paceMultiplier : 0) / 60.0).sum(),
                     prunableTasks.size(),
                     prunableTasks
             );
         }
             List<TaskResponseDTO>skippedTasks = taskRepository.findSkippedTasksByGoalId(goalId, user.getId()).stream().map(TaskResponseDTO::new).collect(Collectors.toList());
             return new GoalPaceResponseDTO(goalId, status, daysRemaining, remainingHrs, hoursPerDay, requiredHoursPerDay,
-                    projectedCompletionDate, pastSkippedDays, rebalanceOptions, skippedTasks);
+                    projectedCompletionDate, pastSkippedDays, rebalanceOptions, skippedTasks, paceMultiplier);
     }
 
     public GoalPaceResponseDTO simulatePace(Long goalId, SimulatePaceRequestDTO request, User user){
         Goal goal = getGoal(goalId, user);
         Double effectiveHoursPerDay = safeHours(request.suggestedHoursPerDay() != null ? request.suggestedHoursPerDay() : (goal.getHoursPerDay() != null ? goal.getHoursPerDay().doubleValue() : null));
+        Double paceMultiplier = activityService.getVelocityAggregate(user);
         LocalDate effectiveTargetDate = request.simulatedTargetDate() != null ? request.simulatedTargetDate() : goal.getTargetDate();
         List<Long> taskIdsToSkip = request.taskIds() != null ? request.taskIds() : new ArrayList<>();
         List<Long> taskIdsToRestore = request.taskIdsToRestore() != null ? request.taskIdsToRestore() : new ArrayList<>();
@@ -94,6 +97,7 @@ public class GoalPaceService {
         remainingHours += tasksToRestore.stream().mapToDouble(t -> (t.getEstimatedDurationMinutes() != null ? t.getEstimatedDurationMinutes() : 0) / 60.0).sum();
         Double trimHours = tasksToSkip.stream().mapToDouble(t -> (t.getEstimatedDurationMinutes() != null ? t.getEstimatedDurationMinutes() : 0) / 60.0).sum();
         Double remainingHoursAfterTrim = Math.max(0.0, remainingHours - trimHours);
+        remainingHoursAfterTrim *= paceMultiplier;
         Long daysRemaining = Math.max(1, ChronoUnit.DAYS.between(LocalDate.now(), effectiveTargetDate));
         Double hourDiff = remainingHoursAfterTrim - (daysRemaining * effectiveHoursPerDay);
         Long extraDays = (long) Math.ceil(hourDiff / effectiveHoursPerDay);
@@ -110,7 +114,7 @@ public class GoalPaceService {
                 status = GoalPaceResponseDTO.GoalPaceStatus.DEADLINE_AT_RISK;
             }
         }
-        return new GoalPaceResponseDTO(goalId, status, daysRemaining, remainingHoursAfterTrim, effectiveHoursPerDay, requiredHoursPerDay, projectedCompletionDate, 0L, rebalanceOptions, List.of());
+        return new GoalPaceResponseDTO(goalId, status, daysRemaining, remainingHoursAfterTrim, effectiveHoursPerDay, requiredHoursPerDay, projectedCompletionDate, 0L, rebalanceOptions, List.of(), paceMultiplier);
     }
 
     @Transactional

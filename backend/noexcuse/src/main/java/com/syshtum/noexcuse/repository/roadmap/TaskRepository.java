@@ -16,6 +16,9 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 
+import com.syshtum.noexcuse.dto.activity.UnitTaskStatsDTO;
+import com.syshtum.noexcuse.model.roadmap.LearningUnit;
+import com.syshtum.noexcuse.model.roadmap.TaskType;
 @Repository
 public interface TaskRepository extends JpaRepository<Task, Long> {
   List<Task> findByLearningUnitIdOrderByOrderIndexAsc(Long learningUnitId);
@@ -111,5 +114,26 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
       ORDER BY l.orderIndex ASC, t.orderIndex ASC
       """)
   List<Task> findSkippedTasksByGoalId(@Param("goalId") Long goalId, @Param("userId") Long userId);
+
+  @Query("""
+      SELECT new com.syshtum.noexcuse.dto.activity.UnitTaskStatsDTO(l.id, l.title, g.id, g.title, COALESCE(SUM(CASE WHEN t.status = com.syshtum.noexcuse.model.roadmap.TaskStatus.COMPLETED AND t.type != com.syshtum.noexcuse.model.roadmap.TaskType.REVIEW THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN t.type != com.syshtum.noexcuse.model.roadmap.TaskType.REVIEW THEN 1 ELSE 0 END), 0), MAX(t.completedAt),
+      MAX(CASE WHEN t.recallPassed = false then t.completedAt END),
+      MAX(CASE WHEN t.recallPassed = true then t.completedAt END))
+      FROM LearningUnit l
+      JOIN l.roadmap r
+      JOIN r.goal g
+      LEFT JOIN l.tasks t
+      ON t.status IN (com.syshtum.noexcuse.model.roadmap.TaskStatus.TODO, com.syshtum.noexcuse.model.roadmap.TaskStatus.IN_PROGRESS, com.syshtum.noexcuse.model.roadmap.TaskStatus.COMPLETED)
+      WHERE g.user.id = :userId AND (:goalId IS NULL OR g.id = :goalId)
+      GROUP BY l.id, l.title, g.id, g.title, l.orderIndex
+      ORDER BY g.id ASC, l.orderIndex ASC
+      """)
+      List<UnitTaskStatsDTO> findUnitTaskStatsByUserId(@Param("userId") Long userId, @Param("goalId") Long goalId);
+
+      Task findFirstByLearningUnitIdAndTypeInAndStatusInOrderByOrderIndexAsc(Long learningUnitId, List<TaskType> types, List<TaskStatus> statuses);
+
+      List<Task> findByLearningUnitIdAndTypeInAndStatusOrderByCompletedAtAscIdAsc(Long learningUnitId, List<TaskType> types, TaskStatus status);
+      long countByLearningUnitIdAndTypeAndStatus(Long learningUnitId, TaskType type, TaskStatus status);
+
 
 }

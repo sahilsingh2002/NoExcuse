@@ -25,7 +25,10 @@ import com.syshtum.noexcuse.dto.roadmap.MyDayTaskResponseDTO;
 import com.syshtum.noexcuse.repository.activity.ProgressLogRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.parameters.P;
+
 import com.syshtum.noexcuse.repository.user.UserRepository;
+import com.syshtum.noexcuse.model.roadmap.TaskType;
 
 @Service
 @RequiredArgsConstructor
@@ -55,7 +58,11 @@ public class TaskService {
             throw new BadRequestException("User does not own this task");
         }
         boolean wasCompleted = taskEntity.getStatus() == TaskStatus.COMPLETED;
+        boolean completingReview = taskEntity.getType() == TaskType.REVIEW && updateTaskStatusDTO.status() == TaskStatus.COMPLETED;
         taskEntity.setStatus(updateTaskStatusDTO.status());
+        if(completingReview){
+            taskEntity.setRecallPassed(updateTaskStatusDTO.recallPassed());
+        }
         if (!wasCompleted && updateTaskStatusDTO.status() == TaskStatus.COMPLETED) {
             taskEntity.setCompletedAt(LocalDateTime.now());
             Integer duration = (updateTaskStatusDTO.duration() != null) ? updateTaskStatusDTO.duration()
@@ -68,6 +75,7 @@ public class TaskService {
                     taskEntity.getLearningUnit().getId(),
                     taskEntity.getTitle(),
                     duration,
+                    taskEntity.getEstimatedDurationMinutes(),
                     LocalDateTime.now()));
         } 
         else if (updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
@@ -133,5 +141,44 @@ public class TaskService {
         return taskRepository.findMyDayTasks(user.getId(),
                 LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0), pageable).stream()
                 .map(MyDayTaskResponseDTO::fromTask).toList();
+    }
+
+    @Transactional
+    public TaskResponseDTO reviewTask(Long unitId, User user) {
+        LearningUnit learningUnit = learningUnitRepository.findById(unitId)
+                .orElseThrow(() -> new BadRequestException("Learning unit not found"));
+        if (!Objects.equals(learningUnit.getRoadmap().getGoal().getUser().getId(), user.getId())) {
+            throw new BadRequestException("User does not own this learning unit");
+        }
+        Task taskEntity = taskRepository.findFirstByLearningUnitIdAndTypeInAndStatusInOrderByOrderIndexAsc(unitId, List.of(TaskType.REVIEW), List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS));
+        if (taskEntity != null){
+            return new TaskResponseDTO(taskEntity);
+        }
+        List<Task> sources = taskRepository.findByLearningUnitIdAndTypeInAndStatusOrderByCompletedAtAscIdAsc(unitId, List.of(TaskType.SOLVE_PROBLEM, TaskType.PRACTICE_SET), TaskStatus.COMPLETED);
+        String title;
+        String description;
+        int minutes;
+        if(sources.isEmpty()){
+            title = "Review: " + learningUnit.getTitle();
+            description = "Review the learning unit " + learningUnit.getTitle();
+            minutes = 30;
+        }
+        else{
+            long drillsDone = taskRepository.countByLearningUnitIdAndTypeAndStatus(unitId, TaskType.REVIEW, TaskStatus.COMPLETED);
+            Task source = sources.get((int) (drillsDone % sources.size()));
+            title = "Re-solve: " + source.getTitle();
+            description = "Recall drill: solve without hints. Original: " + source.getTitle();
+            minutes = Math.min(source.getEstimatedDurationMinutes(), 30);
+        }
+        taskEntity = Task.builder()
+        .title(title.substring(0, Math.min(title.length(), 100)))
+        .description(description)
+        .estimatedDurationMinutes(minutes)
+        .orderIndex(learningUnit.getTasks().size())
+        .type(TaskType.REVIEW)
+        .build();
+        learningUnit.addTask(taskEntity);
+        taskRepository.save(taskEntity);
+        return new TaskResponseDTO(taskEntity);
     }
 }

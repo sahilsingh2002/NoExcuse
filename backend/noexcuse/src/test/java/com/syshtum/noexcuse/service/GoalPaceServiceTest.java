@@ -45,6 +45,9 @@ class GoalPaceServiceTest {
     @Mock
     private ProgressLogRepository progressLogRepository;
 
+    @Mock
+    private ActivityService activityService;
+
     @InjectMocks
     private GoalPaceService goalPaceService;
 
@@ -77,6 +80,8 @@ class GoalPaceServiceTest {
 
         Roadmap roadmap = Roadmap.builder().id(20L).goal(goal).build();
         unit = LearningUnit.builder().id(30L).title("Arrays").orderIndex(0).roadmap(roadmap).build();
+
+        lenient().when(activityService.getVelocityAggregate(any(User.class))).thenReturn(1.0);
     }
 
     private Task buildTask(Long id, int minutes, TaskType type, TaskStatus status) {
@@ -195,5 +200,37 @@ class GoalPaceServiceTest {
                 .thenReturn(List.of());
         RebalanceGoalRequestDTO unownedSkip = new RebalanceGoalRequestDTO(null, null, List.of(999L), null);
         assertThrows(BadRequestException.class, () -> goalPaceService.applyRebalance(10L, unownedSkip, user));
+    }
+
+    @Test
+    void getGoalPace_andSimulatePace_scaleRemainingWorkByPaceMultiplier() {
+        Task drill = buildTask(501L, 120, TaskType.PRACTICE_SET, TaskStatus.TODO);
+        when(goalRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(goal));
+        when(activityService.getVelocityAggregate(user)).thenReturn(1.5);
+        when(taskRepository.getRemainingMinutesForGoal(10L)).thenReturn(480L); // 8h baseline * 1.5 = 12h calibrated vs 10h capacity
+        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L)).thenReturn(1L);
+        when(taskRepository.findIncompleteTasksToTrim(10L)).thenReturn(List.of(drill));
+        when(taskRepository.findSkippedTasksByGoalId(10L, 1L)).thenReturn(List.of());
+
+        GoalPaceResponseDTO pace = goalPaceService.getGoalPace(10L, user);
+
+        assertEquals(1.5, pace.paceMultiplier());
+        assertEquals(12.0, pace.remainingWorkHours());
+        assertEquals(GoalPaceResponseDTO.GoalPaceStatus.BEHIND, pace.status());
+        assertNotNull(pace.options());
+        assertEquals(1, pace.options().prunableTaskCount());
+        assertEquals(3.0, pace.options().prunableDrillHours()); // 120m * 1.5 = 3h
+
+        when(taskRepository.findByIdInAndUserIdAndStatusIn(List.of(501L), 1L, 10L, List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS)))
+                .thenReturn(List.of(drill));
+        GoalPaceResponseDTO simulated = goalPaceService.simulatePace(
+                10L,
+                new SimulatePaceRequestDTO(2.0, null, List.of(501L), null),
+                user
+        );
+
+        assertEquals(1.5, simulated.paceMultiplier());
+        assertEquals(9.0, simulated.remainingWorkHours()); // (8h - 2h) * 1.5 = 9h
+        assertEquals(GoalPaceResponseDTO.GoalPaceStatus.ON_TRACK, simulated.status());
     }
 }
