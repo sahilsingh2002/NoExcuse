@@ -51,7 +51,7 @@ const TYPE_CONFIG: Record<TaskType, { label: string; icon: React.ComponentType<{
 export interface TaskCardProps {
   task: TaskResponseDTO;
   isNext?: boolean;
-  onStatusChange?: (taskId: number, newStatus: TaskStatus) => void;
+  onStatusChange?: (taskId: number, newStatus: TaskStatus, recallPassed?: boolean) => void;
   onComplete?: (id: string, completed: boolean) => void;
   onEdit?: (task: TaskResponseDTO) => void;
   onDelete?: (taskId: number) => void;
@@ -64,18 +64,19 @@ export function TaskCard({ task, isNext, onStatusChange, onComplete, onEdit, onD
   const isCancelled = task.status === 'CANCELLED';
   const isInactive = isSkipped || isCancelled;
   const [isUpdating, setIsUpdating] = useState(false);
+  const [askRecall, setAskRecall] = useState(false);
 
   const typeConfig = TYPE_CONFIG[task.type] || TYPE_CONFIG.SOLVE_PROBLEM;
   const TypeIcon = typeConfig.icon;
 
-  const applyStatusChange = async (e: React.MouseEvent, nextStatus: TaskStatus) => {
+  const applyStatusChange = async (e: React.MouseEvent, nextStatus: TaskStatus, recallPassed?: boolean) => {
     e.stopPropagation();
     if (isUpdating) return;
 
     setIsUpdating(true);
     try {
       if (onStatusChange) {
-        await onStatusChange(task.id, nextStatus);
+        await onStatusChange(task.id, nextStatus, recallPassed);
       } else if (onComplete && (nextStatus === 'COMPLETED' || nextStatus === 'TODO')) {
         onComplete(String(task.id), nextStatus === 'COMPLETED');
       }
@@ -110,7 +111,14 @@ export function TaskCard({ task, isNext, onStatusChange, onComplete, onEdit, onD
         ) : (
           <button
             type="button"
-            onClick={(e) => applyStatusChange(e, isCompleted ? 'TODO' : 'COMPLETED')}
+            onClick={(e) => {
+              if (task.type === 'REVIEW' && !isCompleted && onStatusChange) {
+                e.stopPropagation();
+                setAskRecall(true);
+              } else {
+                applyStatusChange(e, isCompleted ? 'TODO' : 'COMPLETED');
+              }
+            }}
             disabled={isUpdating}
             aria-label={isCompleted ? "Mark task as incomplete" : "Mark task as completed"}
             className={cn(
@@ -170,6 +178,27 @@ export function TaskCard({ task, isNext, onStatusChange, onComplete, onEdit, onD
           >
             {task.title}
           </h4>
+
+          {askRecall && (
+            <div className="flex items-center gap-2 mt-1.5">
+              <button
+                type="button"
+                onClick={(e) => { applyStatusChange(e, 'COMPLETED', true); setAskRecall(false); }}
+                disabled={isUpdating}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#34D399]/15 text-[#34D399] border border-[#34D399]/30 hover:bg-[#34D399] hover:text-[#090B10] transition-colors"
+              >
+                Solved clean
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { applyStatusChange(e, 'COMPLETED', false); setAskRecall(false); }}
+                disabled={isUpdating}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#24203C]/70 text-[#8B7CFF] border border-[#8B7CFF]/30 hover:bg-[#8B7CFF] hover:text-[#090B10] transition-colors"
+              >
+                Needed help
+              </button>
+            </div>
+          )}
 
           {task.description && (
             <p className={cn(

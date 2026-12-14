@@ -69,7 +69,7 @@ describe('Phase 2 Adaptive Pace & Skipped Task Fixes', () => {
     fireEvent.click(restoreBtn);
 
     await waitFor(() => {
-      expect(onStatusChange).toHaveBeenCalledWith(42, 'TODO');
+      expect(onStatusChange).toHaveBeenCalledWith(42, 'TODO', undefined);
     });
   });
 
@@ -129,6 +129,7 @@ describe('Phase 2 Adaptive Pace & Skipped Task Fixes', () => {
       pastSkippedDays: 0,
       options: null,
       skippedTasks: [skippedFirst],
+      paceMultiplier: 1.5,
     });
 
     render(
@@ -146,6 +147,7 @@ describe('Phase 2 Adaptive Pace & Skipped Task Fixes', () => {
     expect(screen.getByText(/On Track • 1 Skipped/)).toBeInTheDocument();
     const upNextBadge = screen.getByText('Up Next');
     expect(upNextBadge.closest('div')?.parentElement).toHaveTextContent('Next Active Task');
+    expect(screen.getByText('1.5x pace')).toBeInTheDocument();
   });
 
   test('RebalanceModal uses integer step slider, shows pastSkippedDays, and submits taskIdsToRestore', async () => {
@@ -161,6 +163,7 @@ describe('Phase 2 Adaptive Pace & Skipped Task Fixes', () => {
       requiredHoursPerDay: 2.4,
       projectedCompletionDate: '2099-01-15',
       pastSkippedDays: 3,
+      paceMultiplier: 1.35,
       options: {
         suggestedHoursPerDay: 3,
         suggestedExtendedDate: '2099-01-15',
@@ -192,6 +195,7 @@ describe('Phase 2 Adaptive Pace & Skipped Task Fixes', () => {
     const slider = screen.getByRole('slider');
     expect(slider).toHaveAttribute('step', '1');
     expect(screen.getByText(/3 inactive days since start/i)).toBeInTheDocument();
+    expect(screen.getByText(/Calibrated at 1.35x pace/i)).toBeInTheDocument();
 
     // Select skipped task to restore
     fireEvent.click(screen.getByText('Skipped Practice Drill'));

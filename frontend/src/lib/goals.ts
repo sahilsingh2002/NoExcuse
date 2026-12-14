@@ -58,6 +58,7 @@ export interface GoalPaceResponseDTO {
   pastSkippedDays: number;
   options?: RebalanceOptions | null;
   skippedTasks?: TaskResponseDTO[];
+  paceMultiplier?: number;
 }
 
 export interface SimulatePaceRequestDTO {

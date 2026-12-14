@@ -150,11 +150,15 @@ export const deleteTask = async (taskId: number): Promise<void> => {
 export const updateTaskStatus = async (
   taskId: number,
   status: TaskStatus,
-  duration?: number
+  duration?: number,
+  recallPassed?: boolean
 ): Promise<TaskResponseDTO> => {
-  const payload: { status: TaskStatus; duration?: number } = { status };
+  const payload: { status: TaskStatus; duration?: number; recallPassed?: boolean } = { status };
   if (typeof duration === 'number' && duration > 0) {
     payload.duration = duration;
+  }
+  if (typeof recallPassed === 'boolean') {
+    payload.recallPassed = recallPassed;
   }
   const response = await axios.patch<TaskResponseDTO>(
     `/api/tasks/${taskId}/status`,
@@ -178,6 +182,19 @@ export const startFocusSession = (taskId: number, navigate: (path: string) => vo
   };
   localStorage.setItem('noexcuse_focus_timer', JSON.stringify(savedTimer));
   navigate(`/my-day?focusTask=${taskId}`);
+};
+
+export const createReviewTask = async (unitId: number): Promise<TaskResponseDTO> => {
+  const response = await axios.post<TaskResponseDTO>(
+    `/api/learning-units/${unitId}/review`,
+    null,
+    { withCredentials: true }
+  );
+  invalidateActivityCache();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('tasks-updated'));
+  }
+  return response.data;
 };
 
 /**
