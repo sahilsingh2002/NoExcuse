@@ -69,6 +69,9 @@ public class Task {
     @Column
     private LocalDateTime completedAt;
 
+    @Column
+    private Boolean recallPassed;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();

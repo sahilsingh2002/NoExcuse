@@ -12,7 +12,8 @@ import {
   ArrowRight,
   TrendingUp,
   Check,
-  Undo2
+  Undo2,
+  Gauge
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { 
@@ -212,6 +213,7 @@ export function RebalanceModal({
   const selectedTrimHours = sumTaskHours(prunableTasks, selectedTaskIds);
   const selectedRestoreHours = sumTaskHours(skippedTasks, restoreTaskIds);
   const maxHoursSlider = Math.max(8, Math.ceil(initialPace.currentHoursPerDay || 8));
+  const activePaceMultiplier = simulatedPace.paceMultiplier ?? initialPace.paceMultiplier;
 
   const renderTaskChecklist = (
     tasks: TaskResponseDTO[],
@@ -308,6 +310,12 @@ export function RebalanceModal({
               {initialPace.pastSkippedDays > 0 && (
                 <span className="text-[11px] font-medium text-[#FBBF24] bg-[#2B2316] px-2.5 py-0.5 rounded-full border border-[#FBBF24]/30">
                   {initialPace.pastSkippedDays} inactive day{initialPace.pastSkippedDays === 1 ? '' : 's'} since start
+                </span>
+              )}
+              {activePaceMultiplier !== undefined && activePaceMultiplier !== 1 && (
+                <span className="text-[11px] font-medium text-[#8B7CFF] bg-[#24203C] px-2.5 py-0.5 rounded-full border border-[#8B7CFF]/30 inline-flex items-center gap-1">
+                  <Gauge className="h-3 w-3" />
+                  Calibrated at {activePaceMultiplier}x pace
                 </span>
               )}
             </div>

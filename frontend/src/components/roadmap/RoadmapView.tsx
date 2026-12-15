@@ -10,7 +10,8 @@ import {
   Zap,
   Briefcase,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  Gauge
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { 
@@ -136,7 +137,7 @@ export function RoadmapView({
   };
 
   // Optimistic task status change handler
-  const handleTaskStatusChange = async (taskId: number, newStatus: TaskStatus) => {
+  const handleTaskStatusChange = async (taskId: number, newStatus: TaskStatus, recallPassed?: boolean) => {
     if (!roadmap) return;
 
     const previousRoadmap = roadmap;
@@ -160,7 +161,7 @@ export function RoadmapView({
 
     if (!useMockData) {
       try {
-        await updateTaskStatus(taskId, newStatus);
+        await updateTaskStatus(taskId, newStatus, undefined, recallPassed);
         invalidateGoalsCache();
         await loadPace();
         if (newStatus === 'COMPLETED') {
@@ -378,6 +379,16 @@ export function RoadmapView({
                   <RotateCcw className="h-3 w-3 ml-0.5 opacity-70" />
                 </button>
               )}
+
+              {pace?.paceMultiplier !== undefined && pace.paceMultiplier !== 1 && (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#24203C] text-[#8B7CFF] border border-[#8B7CFF]/30"
+                  title="Remaining hours are scaled by your actual vs. estimated completion speed"
+                >
+                  <Gauge className="h-3 w-3" />
+                  {pace.paceMultiplier}x pace
+                </span>
+              )}
             </div>
 
             <h1 className="text-xl sm:text-2xl font-semibold text-[#F4F5F8]">
@@ -434,6 +445,7 @@ export function RoadmapView({
                 {pace.status === 'DEADLINE_AT_RISK'
                   ? `At current pace, projected finish is ${pace.projectedCompletionDate}. You need ${pace.requiredHoursPerDay?.toFixed(1)}h/day to finish on schedule.`
                   : `You need ~${pace.requiredHoursPerDay?.toFixed(1)}h/day to stay on schedule for your target date.`}
+                {pace.paceMultiplier !== undefined && pace.paceMultiplier !== 1 && ` • Calibrated at ${pace.paceMultiplier}x speed`}
                 {pace.pastSkippedDays > 0 && ` (${pace.pastSkippedDays} inactive day${pace.pastSkippedDays === 1 ? '' : 's'} logged)`}
               </p>
             </div>

@@ -32,6 +32,7 @@ public class ActivityLogListener {
                 .learningUnitId(event.learningUnitId())
                 .taskTitle(event.taskTitle())
                 .durationMinutes(event.durationMinutes())
+                .estimatedDurationMinutes(event.estimatedDurationMinutes())
                 .completedAt(event.completedAt())
                 .build();
         LocalDate today = event.completedAt().toLocalDate();

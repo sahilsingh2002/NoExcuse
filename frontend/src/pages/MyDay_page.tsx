@@ -50,6 +50,7 @@ export function MyDay_page() {
   const [loading, setLoading] = useState(true);
   const [streakDays, setStreakDays] = useState(0);
   const [updatingTaskId, setUpdatingTaskId] = useState<number | null>(null);
+  const [recallAskTaskId, setRecallAskTaskId] = useState<number | null>(null);
 
   // Focus Timer States
   const [activeTimerTaskId, setActiveTimerTaskId] = useState<number | null>(null);
@@ -170,8 +171,14 @@ export function MyDay_page() {
     };
   }, []);
 
-  const handleToggleTask = async (taskId: number, currentStatus: TaskStatus) => {
+  const handleToggleTask = async (taskId: number, currentStatus: TaskStatus, recallPassed?: boolean) => {
     const nextStatus: TaskStatus = currentStatus === 'COMPLETED' ? 'TODO' : 'COMPLETED';
+    const toggled = allTasks.find((t) => t.id === taskId);
+    if (nextStatus === 'COMPLETED' && toggled?.type === 'REVIEW' && recallPassed === undefined) {
+      setRecallAskTaskId(taskId);
+      return;
+    }
+    setRecallAskTaskId(null);
     setUpdatingTaskId(taskId);
 
     // If completing the task currently being timed, record actual duration
@@ -192,7 +199,7 @@ export function MyDay_page() {
     );
 
     try {
-      await updateTaskStatus(taskId, nextStatus, actualMinutes);
+      await updateTaskStatus(taskId, nextStatus, actualMinutes, recallPassed);
       invalidateGoalsCache();
       if (nextStatus === 'COMPLETED') {
         const loggedText = actualMinutes ? ` (${actualMinutes}m focus logged)` : '';
@@ -455,6 +462,35 @@ export function MyDay_page() {
           </div>
         ) : (
           <div className="space-y-8">
+            {recallAskTaskId !== null && (() => {
+              const askTask = allTasks.find((t) => t.id === recallAskTaskId);
+              return askTask && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#8B7CFF]/30 bg-[#24203C]/25 p-3">
+                  <span className="text-xs text-[#F4F5F8]">Recall drill: solved without hints? <span className="text-[#969DAD]">{askTask.title}</span></span>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleTask(askTask.id, askTask.status, true)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#34D399]/15 text-[#34D399] border border-[#34D399]/30 hover:bg-[#34D399] hover:text-[#090B10] transition-colors"
+                  >
+                    Solved clean
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleTask(askTask.id, askTask.status, false)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#24203C]/70 text-[#8B7CFF] border border-[#8B7CFF]/30 hover:bg-[#8B7CFF] hover:text-[#090B10] transition-colors"
+                  >
+                    Needed help
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecallAskTaskId(null)}
+                    className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#969DAD] hover:text-[#F4F5F8] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              );
+            })()}
             {/* FOCUS MODE: UP NEXT WITH INTEGRATED TIMER */}
             {upNextTask && (
               <div>

@@ -25,7 +25,8 @@ import lombok.Builder;
 @AllArgsConstructor
 @Builder
 @Table(name = "progress_logs", indexes = {
-    @Index(name = "idx_progres_user_completed", columnList = "user_id, completed_at")
+    @Index(name = "idx_progres_user_completed", columnList = "user_id, completed_at"),
+    @Index(name = "idx_progress_user_unit", columnList = "user_id, learning_unit_id")
 })
 public class ProgressLog {
     @Id 
@@ -42,6 +43,7 @@ public class ProgressLog {
     private String taskTitle;
     private Integer durationMinutes;
     private LocalDateTime completedAt;
+    private Integer estimatedDurationMinutes;
 
 
 }

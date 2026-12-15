@@ -48,6 +48,11 @@ public class TaskController {
         return ResponseEntity.ok(taskService.createTask(unitId, taskRequest, user));
     }
 
+    @PostMapping("/learning-units/{unitId}/review")
+    public ResponseEntity<TaskResponseDTO> reviewTask(@PathVariable Long unitId, @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(taskService.reviewTask(unitId, user));
+    }
+
     @GetMapping("/tasks/streak")
     public ResponseEntity<StreakResponseDTO> getStreak(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(taskService.getStreak(user));

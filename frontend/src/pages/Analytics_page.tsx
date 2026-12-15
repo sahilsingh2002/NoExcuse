@@ -15,18 +15,27 @@ import {
   Lightbulb,
   Sparkles,
   Calendar,
-  Activity
+  Activity,
+  Gauge
 } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { fetchUserGoals, GoalResponseDTO } from '@/lib/goals';
-import { fetchStreak } from '@/lib/tasks';
-import { fetchActivityHistory, ActivityHistoryDTO } from '@/lib/activity';
+import { fetchStreak, createReviewTask } from '@/lib/tasks';
+import { fetchActivityHistory, fetchExecutionVelocity, fetchTopicMastery, ActivityHistoryDTO, TopicMasteryDTO } from '@/lib/activity';
 
 const DOMAIN_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   INTERVIEW_PREP: Target,
   LEARN_TECHNOLOGY: Zap,
   CAREER_SWITCH: Briefcase,
+};
+
+const HEALTH_COLORS: Record<TopicMasteryDTO['health'], string> = {
+  STRONG: '#34D399',
+  ACTIVE: '#8B7CFF',
+  STALE: '#F59E0B',
+  WEAK: '#EF4444',
+  NOT_STARTED: '#969DAD',
 };
 
 const formatLocalDate = (d: Date): string => {
@@ -41,20 +50,28 @@ export function Analytics_page() {
   const [goals, setGoals] = useState<GoalResponseDTO[]>([]);
   const [streakDays, setStreakDays] = useState(0);
   const [activityHistory, setActivityHistory] = useState<ActivityHistoryDTO[]>([]);
+  const [velocityMultiplier, setVelocityMultiplier] = useState<number>(1.0);
+  const [topics, setTopics] = useState<TopicMasteryDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reviewingUnitId, setReviewingUnitId] = useState<number | null>(null);
+  const [queuedReview, setQueuedReview] = useState<{ unitId: number; title: string } | null>(null);
   const [hoveredDay, setHoveredDay] = useState<{ label: string; tasks: number; minutes: number } | null>(null);
 
   const loadAnalytics = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
     try {
-      const [userGoals, streakData, activityData] = await Promise.all([
+      const [userGoals, streakData, activityData, velocity, topicData] = await Promise.all([
         fetchUserGoals(),
         fetchStreak().catch(() => ({ streakDays: 0 })),
         fetchActivityHistory(30).catch(() => []),
+        fetchExecutionVelocity().catch(() => 1.0),
+        fetchTopicMastery().catch(() => []),
       ]);
       setGoals(userGoals);
       setStreakDays(streakData.streakDays);
       setActivityHistory(activityData);
+      setVelocityMultiplier(velocity);
+      setTopics(topicData);
     } catch (err) {
       console.error('Failed to load analytics:', err);
     } finally {
@@ -295,6 +312,57 @@ export function Analytics_page() {
               </div>
             </div>
 
+            {/* Topic Health */}
+            <div className="bg-[#151821] border border-[#282E3B] rounded-2xl p-6">
+              <h2 className="text-base font-semibold text-[#F4F5F8] mb-4">Topic Health</h2>
+              {topics.length === 0 ? (
+                <p className="text-xs text-[#969DAD]">Complete tasks to see topic health.</p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {topics.map((t) => (
+                    <div
+                      key={t.learningUnitId}
+                      className="bg-[#0D0F15] border border-[#202530] border-l-4 rounded-xl p-3"
+                      style={{ borderLeftColor: HEALTH_COLORS[t.health] }}
+                    >
+                      <span className="text-sm font-semibold text-[#F4F5F8] truncate block">{t.title}</span>
+                      <span className="text-[10px] text-[#70798B] truncate block">{t.goalTitle}</span>
+                      <div className="flex items-center justify-between mt-2 text-[11px]">
+                        <span className="font-mono font-bold text-[#F4F5F8]">{`${t.completionPercentage}%`}</span>
+                        <span style={{ color: HEALTH_COLORS[t.health] }}>
+                          {{ NOT_STARTED: 'Not started', ACTIVE: 'Active', STRONG: 'Strong', STALE: `Stale · ${t.daysSinceLastPracticed}d ago`, WEAK: 'Weak · recall failed' }[t.health]}
+                        </span>
+                      </div>
+                      {(t.health === 'STALE' || t.health === 'WEAK') && (
+                        <>
+                        <button
+                          disabled={reviewingUnitId !== null}
+                          onClick={async () => {
+                            setReviewingUnitId(t.learningUnitId);
+                            try {
+                              const created = await createReviewTask(t.learningUnitId);
+                              setQueuedReview({ unitId: t.learningUnitId, title: created.title });
+                            } catch (err) {
+                              console.error('Failed to add review task:', err);
+                            } finally {
+                              setReviewingUnitId(null);
+                            }
+                          }}
+                          className="mt-2 w-full text-[11px] font-semibold rounded-md py-1 border border-[#F59E0B]/40 text-[#F59E0B] hover:bg-[#F59E0B]/10 disabled:opacity-50"
+                        >
+                          {reviewingUnitId === t.learningUnitId ? 'Adding…' : 'Review'}
+                        </button>
+                        {queuedReview?.unitId === t.learningUnitId && (
+                          <span className="mt-1 text-[10px] text-[#969DAD] truncate block">Queued: {queuedReview.title}</span>
+                        )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Actionable Intelligence Block */}
             <div className="bg-[#151821] border border-[#282E3B] rounded-2xl p-6">
               <div className="flex items-center gap-2 mb-4">
@@ -306,7 +374,7 @@ export function Analytics_page() {
                 </h2>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div className="bg-[#0D0F15] border border-[#202530] rounded-xl p-4">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#34D399] mb-1">
                     <Sparkles className="h-3.5 w-3.5" />
@@ -330,6 +398,20 @@ export function Analytics_page() {
                       : highMomentumGoals.length > 0
                       ? `${highMomentumGoals.length} goal(s) are past the 50% threshold. You are in the final delivery stretch!`
                       : 'All active goals are advancing steadily along their scheduled curriculums.'}
+                  </p>
+                </div>
+
+                <div className="bg-[#0D0F15] border border-[#202530] rounded-xl p-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#8B7CFF] mb-1">
+                    <Gauge className="h-3.5 w-3.5" />
+                    Time Calibration ({velocityMultiplier}x)
+                  </div>
+                  <p className="text-xs text-[#969DAD] leading-relaxed">
+                    {velocityMultiplier > 1
+                      ? `You average ${velocityMultiplier}x baseline estimates on completed tasks. Goal projections are scaled up to match your real pace.`
+                      : velocityMultiplier < 1
+                      ? `You finish tasks faster than baseline (${velocityMultiplier}x). Goal timelines are calibrated to your faster execution speed.`
+                      : 'Using 1.0x baseline estimates. Log 4+ timed focus sessions in My Day to personalize your pace multiplier.'}
                   </p>
                 </div>
               </div>

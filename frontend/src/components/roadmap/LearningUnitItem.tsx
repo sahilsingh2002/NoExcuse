@@ -19,7 +19,7 @@ interface LearningUnitItemProps {
   unit: LearningUnitResponseDTO;
   index: number;
   nextTaskId?: number | null;
-  onTaskStatusChange: (taskId: number, newStatus: TaskStatus) => void;
+  onTaskStatusChange: (taskId: number, newStatus: TaskStatus, recallPassed?: boolean) => void;
   onTaskAdded?: (unitId: number, newTask: TaskResponseDTO) => void;
   onTaskUpdated?: (unitId: number, updatedTask: TaskResponseDTO) => void;
   onTaskDeleted?: (unitId: number, taskId: number) => void;

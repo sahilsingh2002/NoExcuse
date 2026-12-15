@@ -1,0 +1,149 @@
+package com.syshtum.noexcuse.service;
+
+import com.syshtum.noexcuse.dto.activity.TopicMasteryResponseDTO;
+import com.syshtum.noexcuse.dto.activity.UnitPracticeStatsDTO;
+import com.syshtum.noexcuse.dto.activity.UnitTaskStatsDTO;
+import com.syshtum.noexcuse.dto.activity.VelocityAggregateDTO;
+import com.syshtum.noexcuse.model.activity.TopicHealth;
+import com.syshtum.noexcuse.model.user.User;
+import com.syshtum.noexcuse.model.user.UserRole;
+import com.syshtum.noexcuse.repository.activity.ProgressLogRepository;
+import com.syshtum.noexcuse.repository.roadmap.TaskRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ActivityServiceTest {
+
+    @Mock
+    private ProgressLogRepository progressLogRepository;
+
+    @Mock
+    private TaskRepository taskRepository;
+
+    @InjectMocks
+    private ActivityService activityService;
+
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        user = User.builder()
+                .id(1L)
+                .username("sahil")
+                .name("Sahil")
+                .email("sahil@example.com")
+                .passwordHash("hash")
+                .role(UserRole.USER)
+                .build();
+    }
+
+    @Test
+    void getVelocityAggregate_returnsBaselineWhenInsufficientSamplesOrZeroEstimate() {
+        when(progressLogRepository.findVelocityAggregateByUserId(1L))
+                .thenReturn(new VelocityAggregateDTO(90L, 180L, 3L));
+        assertEquals(1.0, activityService.getVelocityAggregate(user));
+
+        when(progressLogRepository.findVelocityAggregateByUserId(1L))
+                .thenReturn(new VelocityAggregateDTO(0L, 180L, 5L));
+        assertEquals(1.0, activityService.getVelocityAggregate(user));
+    }
+
+    @Test
+    void getVelocityAggregate_computesRoundedRatioAndClampsBounds() {
+        when(progressLogRepository.findVelocityAggregateByUserId(1L))
+                .thenReturn(new VelocityAggregateDTO(270L, 400L, 5L));
+        assertEquals(1.48, activityService.getVelocityAggregate(user));
+
+        when(progressLogRepository.findVelocityAggregateByUserId(1L))
+                .thenReturn(new VelocityAggregateDTO(200L, 80L, 5L));
+        assertEquals(0.75, activityService.getVelocityAggregate(user));
+
+        when(progressLogRepository.findVelocityAggregateByUserId(1L))
+                .thenReturn(new VelocityAggregateDTO(100L, 400L, 5L));
+        assertEquals(2.5, activityService.getVelocityAggregate(user));
+    }
+
+    @Test
+    void getTopicMastery_mapsHealthForEachUnitState() {
+        LocalDateTime now = LocalDateTime.now();
+        when(taskRepository.findUnitTaskStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitTaskStatsDTO(1L, "Graphs", 7L, "Goal", 0L, 4L, null, null, null),
+                new UnitTaskStatsDTO(2L, "Trees", 7L, "Goal", 1L, 4L, now.minusDays(10), null, null),
+                new UnitTaskStatsDTO(3L, "Arrays", 7L, "Goal", 4L, 4L, now, null, null),
+                new UnitTaskStatsDTO(4L, "DP", 7L, "Goal", 1L, 3L, now.minusDays(2), null, null),
+                new UnitTaskStatsDTO(5L, "Empty", 7L, "Goal", 0L, 0L, null, null, null)));
+        when(progressLogRepository.findUnitPracticeStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitPracticeStatsDTO(2L, 30L),
+                new UnitPracticeStatsDTO(3L, 60L),
+                new UnitPracticeStatsDTO(4L, 20L)));
+
+        List<TopicMasteryResponseDTO> result = activityService.getTopicMastery(null, user);
+
+        assertEquals(5, result.size());
+        assertEquals(List.of(1L, 2L, 3L, 4L, 5L), result.stream().map(TopicMasteryResponseDTO::learningUnitId).toList());
+        assertEquals(TopicHealth.NOT_STARTED, result.get(0).health());
+        assertEquals(0L, result.get(0).totalFocusMinutes());
+        assertNull(result.get(0).lastPracticedAt());
+        assertNull(result.get(0).daysSinceLastPracticed());
+        assertEquals(0, result.get(0).completionPercentage());
+        assertEquals(TopicHealth.STALE, result.get(1).health());
+        assertEquals(10L, result.get(1).daysSinceLastPracticed());
+        assertEquals(TopicHealth.STRONG, result.get(2).health());
+        assertEquals(100, result.get(2).completionPercentage());
+        assertEquals(TopicHealth.ACTIVE, result.get(3).health());
+        assertEquals(33, result.get(3).completionPercentage());
+        assertEquals(0, result.get(4).completionPercentage());
+    }
+
+    @Test
+    void getTopicMastery_usesTaskCompletionWhenNoProgressLogs() {
+        LocalDateTime completed = LocalDateTime.now().minusDays(1);
+        when(taskRepository.findUnitTaskStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitTaskStatsDTO(1L, "Graphs", 7L, "Goal", 4L, 4L, completed, null, null)));
+        when(progressLogRepository.findUnitPracticeStatsByUserId(1L, null)).thenReturn(List.of());
+
+        TopicMasteryResponseDTO result = activityService.getTopicMastery(null, user).get(0);
+
+        assertEquals(TopicHealth.STRONG, result.health());
+        assertEquals(0L, result.totalFocusMinutes());
+        assertEquals(1L, result.daysSinceLastPracticed());
+        assertEquals(completed, result.lastPracticedAt());
+    }
+
+    private TopicMasteryResponseDTO masteryFor(long done, LocalDateTime completed, LocalDateTime failed, LocalDateTime passed) {
+        when(taskRepository.findUnitTaskStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitTaskStatsDTO(1L, "Graphs", 7L, "Goal", done, 1L, completed, failed, passed)));
+        when(progressLogRepository.findUnitPracticeStatsByUserId(1L, null)).thenReturn(List.of());
+        return activityService.getTopicMastery(null, user).get(0);
+    }
+
+    @Test
+    void getTopicMastery_weakWhenLatestRecallFailed() {
+        LocalDateTime now = LocalDateTime.now();
+        assertEquals(TopicHealth.WEAK, masteryFor(1L, now.minusDays(1), now.minusDays(1), now.minusDays(5)).health());
+    }
+
+    @Test
+    void getTopicMastery_recoversWhenPassedAfterFail() {
+        LocalDateTime now = LocalDateTime.now();
+        assertEquals(TopicHealth.STRONG, masteryFor(1L, now.minusDays(1), now.minusDays(5), now.minusDays(1)).health());
+    }
+
+    @Test
+    void getTopicMastery_weakBeatsStale() {
+        LocalDateTime now = LocalDateTime.now();
+        assertEquals(TopicHealth.WEAK, masteryFor(0L, now.minusDays(10), now.minusDays(10), null).health());
+    }
+}
