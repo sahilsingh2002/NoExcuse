@@ -21,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.Spy;
+import java.time.Clock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -48,6 +50,9 @@ class GoalPaceServiceTest {
     @Mock
     private ActivityService activityService;
 
+    @Spy
+    private Clock clock = Clock.systemUTC();
+
     @InjectMocks
     private GoalPaceService goalPaceService;
 
@@ -70,12 +75,12 @@ class GoalPaceServiceTest {
                 .id(10L)
                 .title("Crack FAANG")
                 .description("Prep roadmap")
-                .targetDate(LocalDate.now().plusDays(5))
+                .targetDate(LocalDate.now(clock).plusDays(5))
                 .hoursPerDay(2)
                 .difficultyLevel(GoalDifficulty.HARD)
                 .domain(GoalDomain.INTERVIEW_PREP)
                 .user(user)
-                .createdAt(LocalDateTime.now().minusDays(4))
+                .createdAt(LocalDateTime.now(clock).minusDays(4))
                 .build();
 
         Roadmap roadmap = Roadmap.builder().id(20L).goal(goal).build();
@@ -101,7 +106,7 @@ class GoalPaceServiceTest {
         Task skipped = buildTask(101L, 60, TaskType.PRACTICE_SET, TaskStatus.SKIPPED);
         when(goalRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(goal));
         when(taskRepository.getRemainingMinutesForGoal(10L)).thenReturn(480L); // 8h vs 5*2=10h capacity
-        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L)).thenReturn(2L);
+        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L, "UTC")).thenReturn(2L);
         when(taskRepository.findSkippedTasksByGoalId(10L, 1L)).thenReturn(List.of(skipped));
 
         GoalPaceResponseDTO res = goalPaceService.getGoalPace(10L, user);
@@ -119,7 +124,7 @@ class GoalPaceServiceTest {
         Task problem = buildTask(202L, 180, TaskType.SOLVE_PROBLEM, TaskStatus.TODO);
 
         when(goalRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(goal));
-        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L)).thenReturn(1L);
+        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L, "UTC")).thenReturn(1L);
         when(taskRepository.findSkippedTasksByGoalId(10L, 1L)).thenReturn(List.of());
         when(taskRepository.findIncompleteTasksToTrim(10L)).thenReturn(List.of(drill, problem));
 
@@ -166,7 +171,7 @@ class GoalPaceServiceTest {
     void applyRebalance_updatesGoalSkipsAndRestoresTasks() {
         Task toSkip = buildTask(401L, 60, TaskType.PRACTICE_SET, TaskStatus.TODO);
         Task toRestore = buildTask(402L, 60, TaskType.READ, TaskStatus.SKIPPED);
-        LocalDate newTarget = LocalDate.now().plusDays(10);
+        LocalDate newTarget = LocalDate.now(clock).plusDays(10);
 
         when(goalRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(goal));
         when(taskRepository.findByIdInAndUserIdAndStatusIn(List.of(401L), 1L, 10L, List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS)))
@@ -174,7 +179,7 @@ class GoalPaceServiceTest {
         when(taskRepository.findByIdInAndUserIdAndStatusIn(List.of(402L), 1L, 10L, List.of(TaskStatus.SKIPPED)))
                 .thenReturn(List.of(toRestore));
         when(taskRepository.getRemainingMinutesForGoal(10L)).thenReturn(600L);
-        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L)).thenReturn(1L);
+        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L, "UTC")).thenReturn(1L);
         when(taskRepository.findSkippedTasksByGoalId(10L, 1L)).thenReturn(List.of(toSkip));
 
         RebalanceGoalRequestDTO req = new RebalanceGoalRequestDTO(3.0, newTarget, List.of(401L, 401L), List.of(402L));
@@ -193,7 +198,7 @@ class GoalPaceServiceTest {
     void applyRebalance_rejectsInvalidDateOrUnownedTasks() {
         when(goalRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(goal));
 
-        RebalanceGoalRequestDTO todayReq = new RebalanceGoalRequestDTO(2.0, LocalDate.now(), null, null);
+        RebalanceGoalRequestDTO todayReq = new RebalanceGoalRequestDTO(2.0, LocalDate.now(clock), null, null);
         assertThrows(BadRequestException.class, () -> goalPaceService.applyRebalance(10L, todayReq, user));
 
         when(taskRepository.findByIdInAndUserIdAndStatusIn(List.of(999L), 1L, 10L, List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS)))
@@ -208,7 +213,7 @@ class GoalPaceServiceTest {
         when(goalRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(goal));
         when(activityService.getVelocityAggregate(user)).thenReturn(1.5);
         when(taskRepository.getRemainingMinutesForGoal(10L)).thenReturn(480L); // 8h baseline * 1.5 = 12h calibrated vs 10h capacity
-        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L)).thenReturn(1L);
+        when(progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(10L, 1L, "UTC")).thenReturn(1L);
         when(taskRepository.findIncompleteTasksToTrim(10L)).thenReturn(List.of(drill));
         when(taskRepository.findSkippedTasksByGoalId(10L, 1L)).thenReturn(List.of());
 

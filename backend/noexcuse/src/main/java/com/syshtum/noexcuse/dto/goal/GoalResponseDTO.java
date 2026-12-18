@@ -4,7 +4,6 @@ import com.syshtum.noexcuse.model.goal.Goal;
 import com.syshtum.noexcuse.model.goal.GoalDifficulty;
 import com.syshtum.noexcuse.model.goal.GoalDomain;
 import com.syshtum.noexcuse.model.goal.GoalStatus;
-import com.syshtum.noexcuse.model.roadmap.Task;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;

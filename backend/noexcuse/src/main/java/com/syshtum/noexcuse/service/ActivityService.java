@@ -1,6 +1,9 @@
 package com.syshtum.noexcuse.service;
 
 import java.util.List;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import org.springframework.stereotype.Service;
 
@@ -19,13 +22,24 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.syshtum.noexcuse.dto.activity.DailyActivityView;
+import java.time.ZoneId;
 @Service 
 @RequiredArgsConstructor
 public class ActivityService {
+    private final Clock clock;
     private final ProgressLogRepository progressLogRepository;
     private final TaskRepository taskRepository;
     public List<ActivityHistoryResponseDTO> getHistory(Integer days, User user){
-        return progressLogRepository.findActivityHistory(user.getId(), LocalDateTime.now().minusDays(days), LocalDateTime.now());
+        ZoneId zone = user.zone();
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        LocalDateTime start = today.minusDays(days - 1)
+                .atStartOfDay(zone)
+                .withZoneSameInstant(ZoneOffset.UTC)
+                .toLocalDateTime();
+        LocalDateTime end = LocalDateTime.now(clock);       
+        List<DailyActivityView> dailyActivity = progressLogRepository.findDailyActivityByUserId(user.getId(), start, end, user.getTimeZone());
+        return dailyActivity.stream().map(dailyActivityView -> new ActivityHistoryResponseDTO(dailyActivityView.getDate(), dailyActivityView.getTasksCompleted(), dailyActivityView.getTotalMinutes())).collect(Collectors.toList());
 
     }
     public double getVelocityAggregate(User user){
@@ -48,7 +62,7 @@ public class ActivityService {
             UnitPracticeStatsDTO unitPracticeStat = unitPracticeStats.get(unitTaskStat.learningUnitId());
             Long totalFocusMinutes = unitPracticeStat == null ? 0L : unitPracticeStat.totalFocusMinutes();
             LocalDateTime lastPracticedAt = unitTaskStat.lastCompletedAt();
-            Long daysSinceLastPracticed = lastPracticedAt == null ? null : ChronoUnit.DAYS.between(lastPracticedAt.toLocalDate(), LocalDateTime.now().toLocalDate());
+            Long daysSinceLastPracticed = lastPracticedAt == null ? null : ChronoUnit.DAYS.between(lastPracticedAt.atZone(ZoneOffset.UTC).withZoneSameInstant(user.zone()).toLocalDate(), LocalDate.now(clock.withZone(user.zone())));
             LocalDateTime lastFailedRecallAt = unitTaskStat.lastFailedRecallAt();
             LocalDateTime lastPassedRecallAt = unitTaskStat.lastPassedRecallAt();
             boolean weak = lastFailedRecallAt!= null && (lastPassedRecallAt == null || lastFailedRecallAt.isAfter(lastPassedRecallAt));
@@ -63,7 +77,7 @@ public class ActivityService {
         else if(weak){
             return TopicHealth.WEAK;
         }
-        else if(lastPracticedAt.isBefore(LocalDateTime.now().minusDays(7))){
+        else if(lastPracticedAt.isBefore(LocalDateTime.now(clock).minusDays(7))){
             return TopicHealth.STALE;
         }
         else if(completionPercentage >=100){

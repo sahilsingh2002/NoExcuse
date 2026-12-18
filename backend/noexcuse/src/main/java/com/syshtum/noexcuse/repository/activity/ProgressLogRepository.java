@@ -8,21 +8,11 @@ import com.syshtum.noexcuse.model.activity.ProgressLog;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.List;
-import com.syshtum.noexcuse.dto.activity.ActivityHistoryResponseDTO;
 import com.syshtum.noexcuse.dto.activity.VelocityAggregateDTO;
 import org.springframework.data.repository.query.Param;
 import com.syshtum.noexcuse.dto.activity.UnitPracticeStatsDTO;
-
+import com.syshtum.noexcuse.dto.activity.DailyActivityView;
 public interface ProgressLogRepository extends JpaRepository<ProgressLog, Long> {
-
-    @Query("""
-            Select new com.syshtum.noexcuse.dto.activity.ActivityHistoryResponseDTO(CAST(pl.completedAt AS LocalDate), count(pl.id), COALESCE(sum(pl.durationMinutes), 0))
-            FROM ProgressLog pl
-            where pl.user.id = :userId and pl.completedAt between :start and :end
-            group by CAST(pl.completedAt AS LocalDate)
-            order by CAST(pl.completedAt AS LocalDate) desc
-            """)
-    List<ActivityHistoryResponseDTO> findActivityHistory(Long userId, LocalDateTime start, LocalDateTime end);
 
     @Modifying
     @Transactional
@@ -36,21 +26,32 @@ public interface ProgressLogRepository extends JpaRepository<ProgressLog, Long> 
                    """)
     VelocityAggregateDTO findVelocityAggregateByUserId(@Param("userId") Long userId);
 
-    @Query("""
-            SELECT COUNT(DISTINCT CAST(pl.completedAt AS LocalDate))
-            FROM ProgressLog pl
-            WHERE pl.user.id = :userId AND pl.goalId = :goalId
-            """)
-    long countDistinctActiveDaysByGoalIdAndUserId(@Param("goalId") Long goalId, @Param("userId") Long userId);
+    @Query(value = """
+            SELECT COUNT(DISTINCT CAST(pl.completed_at AT TIME ZONE 'UTC' AT TIME ZONE :timezone AS date))
+            FROM progress_logs pl
+            WHERE pl.user_id = :userId AND pl.goal_id = :goalId
+            """, nativeQuery = true)
+    long countDistinctActiveDaysByGoalIdAndUserId(@Param("goalId") Long goalId, @Param("userId") Long userId, @Param("timezone") String timezone);
 
-    @Query("""
-            SELECT DISTINCT CAST(pl.completedAt AS LocalDate)
-            FROM ProgressLog pl
-            WHERE pl.user.id = :userId
-            ORDER BY CAST(pl.completedAt AS LocalDate) DESC
-            """)
-    List<LocalDate> findDistinctActiveDaysByUserId(@Param("userId") Long userId);
+    @Query(value = """
+            SELECT DISTINCT CAST(pl.completed_at AT TIME ZONE 'UTC' AT TIME ZONE :timezone AS date) AS "date"
+            FROM progress_logs pl
+            WHERE pl.user_id = :userId
+            ORDER BY CAST(pl.completed_at AT TIME ZONE 'UTC' AT TIME ZONE :timezone AS date) DESC
+            """, nativeQuery = true)
+    List<LocalDate> findDistinctActiveDaysByUserId(@Param("userId") Long userId, @Param("timezone") String timezone);
 
+
+    @Query(value = """
+            SELECT CAST(pl.completed_at AT TIME ZONE 'UTC' AT TIME ZONE :timezone AS date) AS "date",
+            COUNT(pl.id) AS "tasksCompleted",
+            COALESCE(SUM(pl.duration_minutes), 0) AS "totalMinutes"
+            FROM progress_logs pl
+            WHERE pl.user_id = :userId AND pl.completed_at BETWEEN :start AND :end
+            GROUP BY 1
+            ORDER BY 1 DESC
+            """, nativeQuery = true)
+    List<DailyActivityView> findDailyActivityByUserId(@Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end, @Param("timezone") String timezone);
 
     @Query("""
                     SELECT new com.syshtum.noexcuse.dto.activity.UnitPracticeStatsDTO(pl.learningUnitId, COALESCE(SUM(pl.durationMinutes), 0L))

@@ -17,7 +17,6 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 
 import com.syshtum.noexcuse.dto.activity.UnitTaskStatsDTO;
-import com.syshtum.noexcuse.model.roadmap.LearningUnit;
 import com.syshtum.noexcuse.model.roadmap.TaskType;
 @Repository
 public interface TaskRepository extends JpaRepository<Task, Long> {

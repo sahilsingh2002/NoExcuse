@@ -19,6 +19,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.Spy;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.springframework.data.domain.Pageable;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,6 +55,9 @@ class TaskServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Spy
+    private Clock clock = Clock.systemUTC();
+
     @InjectMocks
     private TaskService taskService;
 
@@ -66,7 +74,7 @@ class TaskServiceTest {
                 .passwordHash("encoded")
                 .role(UserRole.USER)
                 .currentStreak(3)
-                .lastActiveDate(LocalDate.now())
+                .lastActiveDate(LocalDate.now(clock))
                 .build();
 
         Goal goal = Goal.builder().id(10L).title("DSA").user(user).build();
@@ -104,13 +112,13 @@ class TaskServiceTest {
 
     @Test
     void updateTaskStatus_uncompletingRecomputesConsecutiveStreak() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         task.setStatus(TaskStatus.COMPLETED);
-        task.setCompletedAt(LocalDateTime.now());
+        task.setCompletedAt(LocalDateTime.now(clock));
 
         when(taskRepository.findById(100L)).thenReturn(Optional.of(task));
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(progressLogRepository.findDistinctActiveDaysByUserId(1L))
+        when(progressLogRepository.findDistinctActiveDaysByUserId(1L, "UTC"))
                 .thenReturn(List.of(today.minusDays(1), today.minusDays(2), today.minusDays(4)));
 
         taskService.updateTaskStatus(100L, new UpdateTaskStatusDTO(TaskStatus.TODO, null, null), user);
@@ -125,15 +133,15 @@ class TaskServiceTest {
 
     @Test
     void updateTaskStatus_uncompletingWithBrokenOrEmptyHistoryResetsStreakToZero() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         task.setStatus(TaskStatus.COMPLETED);
-        task.setCompletedAt(LocalDateTime.now());
+        task.setCompletedAt(LocalDateTime.now(clock));
 
         when(taskRepository.findById(100L)).thenReturn(Optional.of(task));
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         // Only an older log 3 days ago remains -> broken streak (0)
-        when(progressLogRepository.findDistinctActiveDaysByUserId(1L))
+        when(progressLogRepository.findDistinctActiveDaysByUserId(1L, "UTC"))
                 .thenReturn(List.of(today.minusDays(3)));
         taskService.updateTaskStatus(100L, new UpdateTaskStatusDTO(TaskStatus.TODO, null, null), user);
         assertEquals(0, user.getCurrentStreak());
@@ -141,7 +149,7 @@ class TaskServiceTest {
 
         // Reset back to COMPLETED and uncheck with zero remaining logs
         task.setStatus(TaskStatus.COMPLETED);
-        when(progressLogRepository.findDistinctActiveDaysByUserId(1L)).thenReturn(List.of());
+        when(progressLogRepository.findDistinctActiveDaysByUserId(1L, "UTC")).thenReturn(List.of());
         taskService.updateTaskStatus(100L, new UpdateTaskStatusDTO(TaskStatus.TODO, null, null), user);
         assertEquals(0, user.getCurrentStreak());
         assertNull(user.getLastActiveDate());
@@ -294,5 +302,30 @@ class TaskServiceTest {
         when(taskRepository.findById(100L)).thenReturn(Optional.of(task));
         taskService.updateTaskStatus(100L, new UpdateTaskStatusDTO(TaskStatus.COMPLETED, null, true), user);
         assertNull(task.getRecallPassed());
+    }
+
+    private TaskService fixedTaskService() {
+        Clock fixed = Clock.fixed(Instant.parse("2026-12-18T19:30:00Z"), ZoneOffset.UTC);
+        return new TaskService(fixed, taskRepository, learningUnitRepository, eventPublisher, progressLogRepository, userRepository);
+    }
+
+    private User zoneUser(String tz, LocalDate lastActive) {
+        return User.builder().id(1L).timeZone(tz).currentStreak(3).lastActiveDate(lastActive).build();
+    }
+
+    @Test
+    void getStreak_usesUserZoneForToday() {
+        TaskService s = fixedTaskService();
+        assertEquals(3, s.getStreak(zoneUser("Asia/Kolkata", LocalDate.parse("2026-12-18"))).streakDays());
+        assertEquals(3, s.getStreak(zoneUser("UTC", LocalDate.parse("2026-12-18"))).streakDays());
+        assertEquals(0, s.getStreak(zoneUser("Asia/Kolkata", LocalDate.parse("2026-12-17"))).streakDays());
+    }
+
+    @Test
+    void getAllTasks_usesUserMidnightInUtc() {
+        Pageable pageable = Pageable.unpaged();
+        when(taskRepository.findMyDayTasks(1L, LocalDateTime.parse("2026-12-18T18:30:00"), pageable)).thenReturn(List.of());
+        fixedTaskService().getAllTasks(zoneUser("Asia/Kolkata", null), pageable);
+        verify(taskRepository).findMyDayTasks(1L, LocalDateTime.parse("2026-12-18T18:30:00"), pageable);
     }
 }
