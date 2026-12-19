@@ -13,13 +13,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import com.syshtum.noexcuse.annotation.PublicEndpoint;
 import com.syshtum.noexcuse.dto.auth.LoginRequestDTO;
 import com.syshtum.noexcuse.dto.auth.RegisterRequestDTO;
 import com.syshtum.noexcuse.dto.auth.UserResponseDTO;
+import com.syshtum.noexcuse.service.RateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequiredArgsConstructor
@@ -29,20 +32,34 @@ public class AuthController {
     private final UserService userService;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
-
+    private final RateLimiter rateLimiter;
     @PostMapping("/login")
     @PublicEndpoint
     public ResponseEntity<UserResponseDTO> loginUser(
-        @Valid @RequestBody LoginRequestDTO loginRequest
+        @Valid @RequestBody LoginRequestDTO loginRequest,
+        HttpServletRequest request
     ) {
         String loginInput = loginRequest.login();
+        // Behind a proxy/LB set server.forward-headers-strategy; never trust X-Forwarded-For manually.
+        String ipKey = "rl:login:ip:" + request.getRemoteAddr();
+        String loginKey = "rl:login:fail:" + loginInput.trim().toLowerCase();
+        if (rateLimiter.hit(ipKey, Duration.ofMinutes(1)) > 10 || rateLimiter.count(loginKey) >= 5) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please try again later.");
+        }
 
-        Authentication auth = authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(
-                loginInput,
-                loginRequest.password()
-            )
-        );
+        Authentication auth;
+        try {
+            auth = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                    loginInput,
+                    loginRequest.password()
+                )
+            );
+        } catch (AuthenticationException e) {
+            rateLimiter.hit(loginKey, Duration.ofMinutes(15));
+            throw e;
+        }
+        rateLimiter.reset(loginKey);
         User user = (User) auth.getPrincipal();
         String token = jwtService.generateToken(user);
 
