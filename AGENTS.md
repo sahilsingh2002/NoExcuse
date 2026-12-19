@@ -39,6 +39,18 @@
 - Turn every review into a lesson: name the underlying concept so the user learns the pattern, not just the fix.
 - Praise only what is genuinely good, and say specifically why.
 
+## Learning Protocol (Articles, Quizzes, Interviews)
+
+- **New tech or concept → reading first**: whenever work introduces something new to the user (a technology, library, pattern or concept, e.g. Redis, RabbitMQ, Flyway, rate limiting), give 2–4 high-quality reading links (official docs first, then well-known engineering articles) with one line each on why it is worth reading. Verify links resolve before sharing; never invent URLs.
+- **After reading → quiz**: when the user says they have read them, give a short quiz (4–6 questions: mix of concept, "what breaks if…", and apply-to-this-codebase). Wait for answers, then grade each honestly (correct / partial / wrong + the gap), and summarise what to revisit.
+- **Phase complete → interview round**: when a phase is completed, run a mock interview on that phase's topics: 5–8 questions, one at a time, escalating from fundamentals to system-design follow-ups grounded in what was built. After each answer give brutal, specific feedback and a model answer; finish with a score and the weakest areas.
+- Do not skip these steps to save time; offer them at the right moment even if the user forgets to ask.
+- **Living docs (Obsidian vault, not the repo)**: maintain the user's study notes in the Obsidian vault at `/home/AC0517Sahil/Desktop/devSin/study/Study` (plain markdown, edit files in place; use `[[wikilinks]]` by note name). Update them whenever a feature or phase is completed and after every quiz/mock interview:
+  - `NoExcuse/Project/Project Summary.md`: what is built, per phase: features, endpoints, design decisions and why, tech introduced, known gaps/backlog.
+  - `NoExcuse/Project/Interview Prep.md`: interview questions grounded in this project. Each entry: question, level (Junior / Mid / Senior), model answer, why it matters, links to study notes, and the user's last attempt/score.
+  - `NoExcuse/Learn/<Topic>/`: one folder per technology/concept, written in plain language with analogies, examples and Mermaid flows; link new notes from `NoExcuse/00 NoExcuse Home.md`. This is the user's single source of study.
+  - Never let them go stale: if code changes invalidate a note, fix it. Never copy secrets into notes. Do not create these as files in the repo.
+
 ## Ponytail Protocol (Radical Simplification & YAGNI)
 
 - **Always filter every feature through the Ponytail ladder before proposing**:
