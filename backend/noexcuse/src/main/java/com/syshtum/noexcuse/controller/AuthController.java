@@ -36,7 +36,6 @@ public class AuthController {
         @Valid @RequestBody LoginRequestDTO loginRequest
     ) {
         String loginInput = loginRequest.login();
-        System.out.println("Login attempt for login: " + loginInput);
 
         Authentication auth = authenticationManager.authenticate(
             new UsernamePasswordAuthenticationToken(
@@ -44,15 +43,8 @@ public class AuthController {
                 loginRequest.password()
             )
         );
-        System.out.println(
-            "Authentication successful for login: " + loginInput
-        );
-        System.out.println(
-            "Authenticated user details: " + auth.getPrincipal()
-        );
         User user = (User) auth.getPrincipal();
         String token = jwtService.generateToken(user);
-        System.out.println("Generated JWT token: " + token);
 
         ResponseCookie cookie = ResponseCookie.from("access_token", token)
             .httpOnly(true)
@@ -71,9 +63,6 @@ public class AuthController {
     public ResponseEntity<UserResponseDTO> signup(
         @RequestBody RegisterRequestDTO registerDTO
     ) {
-        System.out.println(
-            "Signup attempt for email: " + registerDTO.getEmail()
-        );
         User user = userService.registerUser(registerDTO);
         UserResponseDTO userResponse = UserMapper.toResponseDTO(user);
         return ResponseEntity.status(HttpStatus.CREATED).body(userResponse);
