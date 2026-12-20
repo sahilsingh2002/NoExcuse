@@ -1,4 +1,4 @@
-# NoExcuse - Goal Execution System
+# NoExcuse - Goal Execution System(Currently in Making)
 
 A closed-loop system that helps users prepare for goals by planning, tracking, measuring, and adapting.
 
