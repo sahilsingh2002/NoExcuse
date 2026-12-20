@@ -175,7 +175,7 @@ class TaskServiceTest {
                 .thenReturn(existing);
 
         assertEquals(200L, taskService.reviewTask(30L, user).getId());
-        verify(taskRepository, never()).save(any());
+        verify(taskRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -189,7 +189,7 @@ class TaskServiceTest {
         taskService.reviewTask(30L, user);
 
         org.mockito.ArgumentCaptor<Task> captor = org.mockito.ArgumentCaptor.forClass(Task.class);
-        verify(taskRepository).save(captor.capture());
+        verify(taskRepository).saveAndFlush(captor.capture());
         Task saved = captor.getValue();
         assertEquals(TaskType.REVIEW, saved.getType());
         assertEquals(TaskStatus.TODO, saved.getStatus());
@@ -209,7 +209,7 @@ class TaskServiceTest {
         taskService.reviewTask(30L, user);
 
         org.mockito.ArgumentCaptor<Task> captor = org.mockito.ArgumentCaptor.forClass(Task.class);
-        verify(taskRepository).save(captor.capture());
+        verify(taskRepository).saveAndFlush(captor.capture());
         assertEquals(100, captor.getValue().getTitle().length());
         assertTrue(captor.getValue().getTitle().startsWith("Review: "));
     }
@@ -228,7 +228,7 @@ class TaskServiceTest {
         when(taskRepository.countByLearningUnitIdAndTypeAndStatus(30L, TaskType.REVIEW, TaskStatus.COMPLETED)).thenReturn(drillsDone);
         taskService.reviewTask(30L, user);
         org.mockito.ArgumentCaptor<Task> captor = org.mockito.ArgumentCaptor.forClass(Task.class);
-        verify(taskRepository).save(captor.capture());
+        verify(taskRepository).saveAndFlush(captor.capture());
         return captor.getValue();
     }
 
@@ -263,7 +263,7 @@ class TaskServiceTest {
         assertEquals(TaskStatus.COMPLETED, twoSum.getStatus());
         assertEquals("Two Sum", twoSum.getTitle());
         assertEquals(45, twoSum.getEstimatedDurationMinutes());
-        verify(taskRepository, times(1)).save(any());
+        verify(taskRepository, times(1)).saveAndFlush(any());
         assertNotSame(twoSum, saved);
     }
 
@@ -276,7 +276,7 @@ class TaskServiceTest {
         when(learningUnitRepository.findById(30L)).thenReturn(Optional.of(unit));
 
         assertThrows(BadRequestException.class, () -> taskService.reviewTask(30L, user));
-        verify(taskRepository, never()).save(any());
+        verify(taskRepository, never()).saveAndFlush(any());
     }
 
     @Test

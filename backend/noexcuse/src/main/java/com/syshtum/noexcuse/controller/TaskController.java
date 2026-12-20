@@ -28,6 +28,7 @@ import java.util.List;
 import com.syshtum.noexcuse.dto.roadmap.MyDayTaskResponseDTO;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @RestController
 @RequestMapping("/api")
@@ -50,7 +51,13 @@ public class TaskController {
 
     @PostMapping("/learning-units/{unitId}/review")
     public ResponseEntity<TaskResponseDTO> reviewTask(@PathVariable Long unitId, @AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(taskService.reviewTask(unitId, user));
+        try {
+            return ResponseEntity.ok(taskService.reviewTask(unitId, user));
+        } catch (DataIntegrityViolationException e) {
+            // Lost the race: unique index rejected our insert, tx is aborted.
+            // Retry in a NEW transaction; it now finds the winner's open review.
+            return ResponseEntity.ok(taskService.reviewTask(unitId, user));
+        }
     }
 
     @GetMapping("/tasks/streak")

@@ -180,7 +180,7 @@ public class TaskService {
         .type(TaskType.REVIEW)
         .build();
         learningUnit.addTask(taskEntity);
-        taskRepository.save(taskEntity);
+        taskRepository.saveAndFlush(taskEntity);
         return new TaskResponseDTO(taskEntity);
     }
 }
