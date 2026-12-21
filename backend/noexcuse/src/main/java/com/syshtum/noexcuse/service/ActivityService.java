@@ -17,6 +17,7 @@ import com.syshtum.noexcuse.repository.roadmap.TaskRepository;
 import com.syshtum.noexcuse.dto.activity.UnitTaskStatsDTO;
 import com.syshtum.noexcuse.dto.activity.UnitPracticeStatsDTO;
 import com.syshtum.noexcuse.dto.activity.TopicMasteryResponseDTO;
+import com.syshtum.noexcuse.dto.activity.TopicStatsSnapshot;
 import com.syshtum.noexcuse.model.activity.TopicHealth;
 import java.util.ArrayList;
 import java.util.Map;
@@ -24,12 +25,20 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.syshtum.noexcuse.dto.activity.DailyActivityView;
 import java.time.ZoneId;
+import tools.jackson.databind.json.JsonMapper;
+import java.util.Objects;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import java.time.Duration;
+@Slf4j
 @Service 
 @RequiredArgsConstructor
 public class ActivityService {
     private final Clock clock;
     private final ProgressLogRepository progressLogRepository;
     private final TaskRepository taskRepository;
+    private final RedisStore redisStore;
+    private final JsonMapper mapper;
     public List<ActivityHistoryResponseDTO> getHistory(Integer days, User user){
         ZoneId zone = user.zone();
         LocalDate today = LocalDate.now(clock.withZone(zone));
@@ -54,8 +63,28 @@ public class ActivityService {
 
     }   
     public List<TopicMasteryResponseDTO> getTopicMastery(Long goalId, User user){
-        List<UnitTaskStatsDTO> unitTaskStats = taskRepository.findUnitTaskStatsByUserId(user.getId(), goalId);
-        Map<Long, UnitPracticeStatsDTO> unitPracticeStats = progressLogRepository.findUnitPracticeStatsByUserId(user.getId(), goalId).stream().collect(Collectors.toMap(UnitPracticeStatsDTO::learningUnitId, Function.identity()));
+        String cacheKey = "topic_mastery:" + user.getId();
+        String json = redisStore.safeGet(cacheKey);
+        TopicStatsSnapshot snap = null;
+        if (json != null) {
+            try {
+                snap = mapper.readValue(json, TopicStatsSnapshot.class);
+            } catch (JacksonException e) {
+                log.warn("Bad topic cache JSON, reloading: {}", e.getMessage());
+            }
+        }
+        if(snap == null){
+            List<UnitTaskStatsDTO> taskStats = taskRepository.findUnitTaskStatsByUserId(user.getId(), null);
+            List<UnitPracticeStatsDTO> practiceStats = progressLogRepository.findUnitPracticeStatsByUserId(user.getId(), null);
+            snap = new TopicStatsSnapshot(taskStats, practiceStats);
+            redisStore.safeSet(cacheKey, mapper.writeValueAsString(snap), Duration.ofMinutes(15));
+        }
+        List<UnitTaskStatsDTO> unitTaskStats = snap.taskStats();
+        List<UnitPracticeStatsDTO> unitPractice = snap.practiceStats();
+        if(goalId != null){
+            unitTaskStats = unitTaskStats.stream().filter(unit -> Objects.equals(unit.goalId(), goalId)).toList();
+        }
+        Map<Long, UnitPracticeStatsDTO> unitPracticeStats = unitPractice.stream().collect(Collectors.toMap(UnitPracticeStatsDTO::learningUnitId, Function.identity()));
         List<TopicMasteryResponseDTO> topicMasteryResponseDTOs = new ArrayList<>();
         for(UnitTaskStatsDTO unitTaskStat : unitTaskStats){
             int completionPercentage = unitTaskStat.totalActiveTasks() > 0 ? (int) ((double) unitTaskStat.completedTasks() / unitTaskStat.totalActiveTasks() * 100) : 0;

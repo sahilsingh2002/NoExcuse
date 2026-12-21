@@ -53,6 +53,9 @@ class GoalPaceServiceTest {
     @Spy
     private Clock clock = Clock.systemUTC();
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private GoalPaceService goalPaceService;
 
@@ -190,6 +193,7 @@ class GoalPaceServiceTest {
         assertEquals(TaskStatus.SKIPPED, toSkip.getStatus());
         assertEquals(TaskStatus.TODO, toRestore.getStatus());
         verify(goalRepository).save(goal);
+        verify(eventPublisher).publishEvent(new com.syshtum.noexcuse.events.TaskChangedEvent(1L));
         verify(taskRepository, times(2)).saveAll(any());
         assertEquals(GoalPaceResponseDTO.GoalPaceStatus.ON_TRACK, res.status());
     }

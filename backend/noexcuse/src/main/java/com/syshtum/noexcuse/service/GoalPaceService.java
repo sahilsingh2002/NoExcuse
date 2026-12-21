@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.syshtum.noexcuse.dto.goal_pace.RebalanceGoalRequestDTO;
 import com.syshtum.noexcuse.dto.roadmap.TaskResponseDTO;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import com.syshtum.noexcuse.events.TaskChangedEvent;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +35,7 @@ public class GoalPaceService {
     private final GoalRepository goalRepository;
     private final ProgressLogRepository progressLogRepository;
     private final ActivityService activityService;
+    private final ApplicationEventPublisher eventPublisher;
     public GoalPaceResponseDTO getGoalPace(Long goalId, User user) {
         Goal goal = getGoal(goalId, user);
         Long remainingMinutes = taskRepository.getRemainingMinutesForGoal(goalId);
@@ -157,6 +160,7 @@ public class GoalPaceService {
             taskRepository.saveAll(tasks);
         }
         goalRepository.save(goal);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return getGoalPace(goalId, user);
         
     }

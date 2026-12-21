@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import com.syshtum.noexcuse.dto.streaks.StreakResponseDTO;
 import com.syshtum.noexcuse.events.TaskCompletedEvent;
+import com.syshtum.noexcuse.events.TaskChangedEvent;
 import com.syshtum.noexcuse.dto.roadmap.UpdateTaskRequestDTO;
 import com.syshtum.noexcuse.dto.roadmap.MyDayTaskResponseDTO;
 import com.syshtum.noexcuse.repository.activity.ProgressLogRepository;
@@ -50,6 +51,7 @@ public class TaskService {
         Task taskEntity = taskRequest.toTask(learningUnit.getTasks().size());
         learningUnit.addTask(taskEntity);
         taskRepository.save(taskEntity);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(taskEntity);
     }
 
@@ -109,6 +111,7 @@ public class TaskService {
             userRepository.save(managedUser);
 
         }
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(taskEntity);
     }
 
@@ -127,6 +130,7 @@ public class TaskService {
         }
         updateTaskRequest.applyTo(task);
         taskRepository.save(task);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(task);
     }
 
@@ -136,6 +140,7 @@ public class TaskService {
             throw new BadRequestException("User does not own this task");
         }
         taskRepository.delete(task);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return true;
     }
 
@@ -181,6 +186,7 @@ public class TaskService {
         .build();
         learningUnit.addTask(taskEntity);
         taskRepository.saveAndFlush(taskEntity);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(taskEntity);
     }
 }

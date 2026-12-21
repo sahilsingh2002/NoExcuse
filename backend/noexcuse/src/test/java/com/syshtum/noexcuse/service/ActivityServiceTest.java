@@ -12,7 +12,9 @@ import com.syshtum.noexcuse.repository.roadmap.TaskRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import com.syshtum.noexcuse.dto.activity.TopicStatsSnapshot;
+import tools.jackson.databind.json.JsonMapper;
+import java.time.Duration;
 import org.mockito.Spy;
 import java.time.Clock;
 import java.time.Instant;
@@ -28,6 +30,12 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,13 +50,18 @@ class ActivityServiceTest {
     @Spy
     private Clock clock = Clock.systemUTC();
 
-    @InjectMocks
+    @Mock
+    private RedisStore redisStore;
+
+    private final JsonMapper mapper = JsonMapper.builder().build();
+
     private ActivityService activityService;
 
     private User user;
 
     @BeforeEach
     void setUp() {
+        activityService = new ActivityService(clock, progressLogRepository, taskRepository, redisStore, mapper);
         user = User.builder()
                 .id(1L)
                 .username("sahil")
@@ -158,9 +171,56 @@ class ActivityServiceTest {
     }
 
     @Test
+    void getTopicMastery_cacheHit_skipsDb() {
+        String json = mapper.writeValueAsString(new TopicStatsSnapshot(
+                List.of(new UnitTaskStatsDTO(1L, "Graphs", 7L, "Goal", 1L, 4L, null, null, null)), List.of()));
+        when(redisStore.safeGet("topic_mastery:1")).thenReturn(json);
+
+        assertEquals(1, activityService.getTopicMastery(null, user).size());
+        verifyNoInteractions(taskRepository, progressLogRepository);
+        verify(redisStore, never()).safeSet(any(), any(), any());
+    }
+
+    @Test
+    void getTopicMastery_cacheMiss_loadsAndStores() {
+        when(redisStore.safeGet("topic_mastery:1")).thenReturn(null);
+        when(taskRepository.findUnitTaskStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitTaskStatsDTO(1L, "Graphs", 7L, "Goal", 1L, 4L, null, null, null)));
+        when(progressLogRepository.findUnitPracticeStatsByUserId(1L, null)).thenReturn(List.of());
+
+        assertEquals(1, activityService.getTopicMastery(null, user).size());
+        verify(redisStore).safeSet(eq("topic_mastery:1"), anyString(), eq(Duration.ofMinutes(15)));
+    }
+
+    @Test
+    void getTopicMastery_badJson_reloadsFromDb() {
+        when(redisStore.safeGet("topic_mastery:1")).thenReturn("not-json");
+        when(taskRepository.findUnitTaskStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitTaskStatsDTO(1L, "Graphs", 7L, "Goal", 1L, 4L, null, null, null)));
+        when(progressLogRepository.findUnitPracticeStatsByUserId(1L, null)).thenReturn(List.of());
+
+        assertEquals(1, activityService.getTopicMastery(null, user).size());
+        verify(taskRepository).findUnitTaskStatsByUserId(1L, null);
+    }
+
+    @Test
+    void getTopicMastery_filtersByGoalIdAbove127() {
+        when(taskRepository.findUnitTaskStatsByUserId(1L, null)).thenReturn(List.of(
+                new UnitTaskStatsDTO(1L, "Graphs", Long.valueOf("200"), "G1", 1L, 4L, null, null, null),
+                new UnitTaskStatsDTO(2L, "Trees", Long.valueOf("300"), "G2", 1L, 4L, null, null, null)));
+        when(progressLogRepository.findUnitPracticeStatsByUserId(1L, null)).thenReturn(List.of());
+        Long goal = 200L;
+
+        List<TopicMasteryResponseDTO> result = activityService.getTopicMastery(goal, user);
+
+        assertEquals(1, result.size());
+        assertEquals(1L, result.get(0).learningUnitId());
+    }
+
+    @Test
     void getHistory_usesUserZoneWindowAndMapsViews() {
         Clock fixed = Clock.fixed(Instant.parse("2026-12-18T19:30:00Z"), ZoneOffset.UTC);
-        ActivityService s = new ActivityService(fixed, progressLogRepository, taskRepository);
+        ActivityService s = new ActivityService(fixed, progressLogRepository, taskRepository, redisStore, mapper);
         User kolkata = User.builder().id(1L).timeZone("Asia/Kolkata").build();
         DailyActivityView view = new DailyActivityView() {
             public LocalDate getDate() { return LocalDate.parse("2026-12-18"); }
