@@ -14,18 +14,20 @@ import com.syshtum.noexcuse.model.roadmap.Task;
 import com.syshtum.noexcuse.model.roadmap.TaskStatus;
 import com.syshtum.noexcuse.dto.goal.UpdateTaskStatusDTO;
 import com.syshtum.noexcuse.model.user.User;
+import java.time.Clock;
+import java.time.ZoneOffset;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import com.syshtum.noexcuse.dto.streaks.StreakResponseDTO;
 import com.syshtum.noexcuse.events.TaskCompletedEvent;
+import com.syshtum.noexcuse.events.TaskChangedEvent;
 import com.syshtum.noexcuse.dto.roadmap.UpdateTaskRequestDTO;
 import com.syshtum.noexcuse.dto.roadmap.MyDayTaskResponseDTO;
 import com.syshtum.noexcuse.repository.activity.ProgressLogRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.parameters.P;
 
 import com.syshtum.noexcuse.repository.user.UserRepository;
 import com.syshtum.noexcuse.model.roadmap.TaskType;
@@ -33,6 +35,7 @@ import com.syshtum.noexcuse.model.roadmap.TaskType;
 @Service
 @RequiredArgsConstructor
 public class TaskService {
+    private final Clock clock;
     private final TaskRepository taskRepository;
     private final LearningUnitRepository learningUnitRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -48,6 +51,7 @@ public class TaskService {
         Task taskEntity = taskRequest.toTask(learningUnit.getTasks().size());
         learningUnit.addTask(taskEntity);
         taskRepository.save(taskEntity);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(taskEntity);
     }
 
@@ -64,7 +68,7 @@ public class TaskService {
             taskEntity.setRecallPassed(updateTaskStatusDTO.recallPassed());
         }
         if (!wasCompleted && updateTaskStatusDTO.status() == TaskStatus.COMPLETED) {
-            taskEntity.setCompletedAt(LocalDateTime.now());
+            taskEntity.setCompletedAt(LocalDateTime.now(clock));
             Integer duration = (updateTaskStatusDTO.duration() != null) ? updateTaskStatusDTO.duration()
                     : taskEntity.getEstimatedDurationMinutes();
 
@@ -76,7 +80,7 @@ public class TaskService {
                     taskEntity.getTitle(),
                     duration,
                     taskEntity.getEstimatedDurationMinutes(),
-                    LocalDateTime.now()));
+                    LocalDateTime.now(clock)));
         } 
         else if (updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
             taskEntity.setCompletedAt(null);
@@ -85,11 +89,11 @@ public class TaskService {
         if (wasCompleted && updateTaskStatusDTO.status() != TaskStatus.COMPLETED) {
             User managedUser = userRepository.findById(user.getId()).orElseThrow(() -> new BadRequestException("User not found"));
             progressLogRepository.deleteByTaskIdAndUserId(taskEntity.getId(), managedUser.getId());
-            List<LocalDate> activeDays = progressLogRepository.findDistinctActiveDaysByUserId(managedUser.getId());
+            List<LocalDate> activeDays = progressLogRepository.findDistinctActiveDaysByUserId(managedUser.getId(), managedUser.getTimeZone());
             LocalDate latestCompletedAt = activeDays.isEmpty() ? null : activeDays.get(0);
             managedUser.setLastActiveDate(latestCompletedAt);
             long currentStreak = 0;
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(clock.withZone(managedUser.zone()));
             if(latestCompletedAt != null) {
                 if(latestCompletedAt.isEqual(today.minusDays(1))) {
                     today = today.minusDays(1);
@@ -107,13 +111,14 @@ public class TaskService {
             userRepository.save(managedUser);
 
         }
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(taskEntity);
     }
 
     public StreakResponseDTO getStreak(User user) {
         Integer streak = user.getCurrentStreak();
         LocalDate lastActiveDate = user.getLastActiveDate();
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock.withZone(user.zone()));
         if(lastActiveDate == null || lastActiveDate.isBefore(today.minusDays(1))) return new StreakResponseDTO(0);
         return new StreakResponseDTO(streak != null ? streak : 0);
     }
@@ -125,6 +130,7 @@ public class TaskService {
         }
         updateTaskRequest.applyTo(task);
         taskRepository.save(task);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(task);
     }
 
@@ -134,12 +140,13 @@ public class TaskService {
             throw new BadRequestException("User does not own this task");
         }
         taskRepository.delete(task);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return true;
     }
 
     public List<MyDayTaskResponseDTO> getAllTasks(User user, Pageable pageable) {
         return taskRepository.findMyDayTasks(user.getId(),
-                LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0), pageable).stream()
+                LocalDate.now(clock.withZone(user.zone())).atStartOfDay(user.zone()).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime(), pageable).stream()
                 .map(MyDayTaskResponseDTO::fromTask).toList();
     }
 
@@ -178,7 +185,8 @@ public class TaskService {
         .type(TaskType.REVIEW)
         .build();
         learningUnit.addTask(taskEntity);
-        taskRepository.save(taskEntity);
+        taskRepository.saveAndFlush(taskEntity);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new TaskResponseDTO(taskEntity);
     }
 }

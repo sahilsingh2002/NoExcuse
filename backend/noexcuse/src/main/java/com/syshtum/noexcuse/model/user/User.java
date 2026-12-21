@@ -3,6 +3,7 @@ package com.syshtum.noexcuse.model.user;
 import com.syshtum.noexcuse.model.goal.Goal;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import lombok.*;
@@ -61,6 +62,15 @@ public class User implements UserDetails {
 
     @Column
     private LocalDate lastActiveDate;
+
+    @Column(name = "time_zone", nullable = false, length = 64)
+    @Builder.Default
+    private String timeZone = "UTC";
+
+    @Transient
+    public ZoneId zone() {
+        return ZoneId.of(timeZone);
+    }
 
     @Builder.Default // specify lombok to keep default value when built unless specified
     @OneToMany(

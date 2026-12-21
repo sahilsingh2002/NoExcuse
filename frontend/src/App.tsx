@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from "./components/theme-provider";
 import { 
@@ -18,11 +19,16 @@ import { UserState } from './redux/slices/userSlice';
 import Lander from './pages/Lander';
 import { useAuthInit } from './hooks/useAuthInit';
 import { Toaster } from './components/ui/sonner';
+import { syncTimeZone } from './lib/user';
 
 function App() {
   const { isLoading } = useAuthInit();
   const userdetails = useSelector<RootState, UserState>(state => state.user);
   const isLoggedIn = userdetails && userdetails.username && userdetails.username.length > 0;
+
+  useEffect(() => {
+    if (isLoggedIn) syncTimeZone();
+  }, [isLoggedIn]);
 
   return (
     <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">

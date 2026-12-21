@@ -1,0 +1,7 @@
+services:
+  redis:
+    image: redis:7-alpine          # official image, small (alpine)
+    container_name: noexcuse-redis # fixed name → easy `docker exec`
+    ports:
+      - "6380:6379"                # host:container → Spring connects to localhost:6380
+    restart: unless-stopped        # comes back after a reboot, unless you stopped it

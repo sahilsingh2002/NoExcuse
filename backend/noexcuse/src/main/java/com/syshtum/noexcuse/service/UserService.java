@@ -1,11 +1,15 @@
 package com.syshtum.noexcuse.service;
 
 import com.syshtum.noexcuse.dto.auth.RegisterRequestDTO;
+import com.syshtum.noexcuse.exception.BadRequestException;
 import com.syshtum.noexcuse.model.user.User;
 import com.syshtum.noexcuse.model.user.UserRole;
 import com.syshtum.noexcuse.repository.user.UserRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
+import java.time.DateTimeException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,6 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor // this ensures that any bean required is made first and injected here
 public class UserService {
+    private final Clock clock;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -70,7 +75,7 @@ public class UserService {
         return userRepository.findByEmail(email).map(user -> {
             String token = UUID.randomUUID().toString();
             user.setResetToken(token);
-            user.setResetTokenExpiry(LocalDateTime.now().plusSeconds(300));
+            user.setResetTokenExpiry(LocalDateTime.now(clock).plusSeconds(300));
             userRepository.save(user);
             return token;
         });
@@ -83,5 +88,16 @@ public class UserService {
             userRepository.save(user);
             return user;
         });
+    }
+    public void updateTimeZone(User user, String timezone){
+        ZoneId zoneId;
+        try {
+            zoneId = ZoneId.of(timezone);
+        } catch (DateTimeException e) {
+            throw new BadRequestException("Invalid timezone: " + timezone);
+        }        
+        User updatedUser = userRepository.findById(user.getId()).orElseThrow(() -> new BadRequestException("User not found"));
+        updatedUser.setTimeZone(zoneId.toString());
+        userRepository.save(updatedUser);
     }
 }

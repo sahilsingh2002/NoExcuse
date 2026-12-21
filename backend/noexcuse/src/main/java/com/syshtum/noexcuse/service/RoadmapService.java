@@ -20,6 +20,8 @@ import com.syshtum.noexcuse.model.user.User;
 import com.syshtum.noexcuse.dto.roadmap.CreateRoadmapRequestDTO;
 import com.syshtum.noexcuse.exception.BadRequestException;
 import java.util.Objects;
+import org.springframework.context.ApplicationEventPublisher;
+import com.syshtum.noexcuse.events.TaskChangedEvent;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +31,7 @@ public class RoadmapService {
     private final LearningUnitRepository learningUnitRepository;
     private final TaskRepository taskRepository;
     private final GoalRepository goalRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Automatically creates a starter curriculum roadmap with initial topics and tasks.
@@ -49,6 +52,7 @@ public class RoadmapService {
             seedDefaultCurriculum(roadmap, title != null ? title : "Goal");
         }
 
+        eventPublisher.publishEvent(new TaskChangedEvent(goal.getUser().getId()));
         return roadmap;
     }
 
@@ -149,6 +153,7 @@ public class RoadmapService {
             learningUnit.setOrderIndex(index++);
             learningUnitRepository.save(learningUnit);
         }
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return new RoadmapResponseDTO(roadmap);
     }
 

@@ -1,5 +1,6 @@
 package com.syshtum.noexcuse.service;
 
+import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
@@ -23,31 +24,35 @@ import org.springframework.transaction.annotation.Transactional;
 import com.syshtum.noexcuse.dto.goal_pace.RebalanceGoalRequestDTO;
 import com.syshtum.noexcuse.dto.roadmap.TaskResponseDTO;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import com.syshtum.noexcuse.events.TaskChangedEvent;
 
 @Service
 @RequiredArgsConstructor
 public class GoalPaceService {
+    private final Clock clock;
     private final TaskRepository taskRepository;
     private final GoalRepository goalRepository;
     private final ProgressLogRepository progressLogRepository;
     private final ActivityService activityService;
+    private final ApplicationEventPublisher eventPublisher;
     public GoalPaceResponseDTO getGoalPace(Long goalId, User user) {
         Goal goal = getGoal(goalId, user);
         Long remainingMinutes = taskRepository.getRemainingMinutesForGoal(goalId);
         Double remainingHrs = (remainingMinutes != null ? remainingMinutes : 0L) / 60.0;
         Double paceMultiplier = activityService.getVelocityAggregate(user);
         remainingHrs *= paceMultiplier;
-        Long daysRemaining = Math.max(1, ChronoUnit.DAYS.between(LocalDate.now(), goal.getTargetDate()));
+        Long daysRemaining = Math.max(1, ChronoUnit.DAYS.between(LocalDate.now(clock.withZone(user.zone())), goal.getTargetDate()));
         double hoursPerDay = safeHours(goal.getHoursPerDay() != null ? goal.getHoursPerDay().doubleValue() : null);
         Double currentHrs = daysRemaining * hoursPerDay;
         double hourdiff = remainingHrs - currentHrs;
         double extraDays = hourdiff / hoursPerDay;
         Double requiredHoursPerDay = remainingHrs / daysRemaining;
-        LocalDate projectedCompletionDate = LocalDate.now()
+        LocalDate projectedCompletionDate = LocalDate.now(clock.withZone(user.zone()))
                 .plusDays((long) Math.ceil(remainingHrs / hoursPerDay));
         long activeDays = progressLogRepository.countDistinctActiveDaysByGoalIdAndUserId(goalId,
-                goal.getUser().getId());
-        Long pastSkippedDays = Math.max(0L, ChronoUnit.DAYS.between(goal.getCreatedAt().toLocalDate(), LocalDate.now()) - activeDays);
+                goal.getUser().getId(), goal.getUser().getTimeZone());
+        Long pastSkippedDays = Math.max(0L, ChronoUnit.DAYS.between(goal.getCreatedAt().toLocalDate(), LocalDate.now(clock.withZone(user.zone()))) - activeDays);
         GoalPaceResponseDTO.RebalanceOptions rebalanceOptions;
         GoalPaceResponseDTO.GoalPaceStatus status;
         if (hourdiff <= 0) {
@@ -98,11 +103,11 @@ public class GoalPaceService {
         Double trimHours = tasksToSkip.stream().mapToDouble(t -> (t.getEstimatedDurationMinutes() != null ? t.getEstimatedDurationMinutes() : 0) / 60.0).sum();
         Double remainingHoursAfterTrim = Math.max(0.0, remainingHours - trimHours);
         remainingHoursAfterTrim *= paceMultiplier;
-        Long daysRemaining = Math.max(1, ChronoUnit.DAYS.between(LocalDate.now(), effectiveTargetDate));
+        Long daysRemaining = Math.max(1, ChronoUnit.DAYS.between(LocalDate.now(clock.withZone(user.zone())), effectiveTargetDate));
         Double hourDiff = remainingHoursAfterTrim - (daysRemaining * effectiveHoursPerDay);
         Long extraDays = (long) Math.ceil(hourDiff / effectiveHoursPerDay);
         Double requiredHoursPerDay = remainingHoursAfterTrim / daysRemaining;
-        LocalDate projectedCompletionDate = LocalDate.now().plusDays((long) Math.ceil(remainingHoursAfterTrim / effectiveHoursPerDay));
+        LocalDate projectedCompletionDate = LocalDate.now(clock.withZone(user.zone())).plusDays((long) Math.ceil(remainingHoursAfterTrim / effectiveHoursPerDay));
         GoalPaceResponseDTO.GoalPaceStatus status;
         GoalPaceResponseDTO.RebalanceOptions rebalanceOptions = null;
         if (hourDiff <= 0) {
@@ -129,7 +134,7 @@ public class GoalPaceService {
             goal.setHoursPerDay((int) Math.round(request.newHoursPerDay()));
         }
         if(request.newTargetDate() != null){
-            if(!request.newTargetDate().isAfter(LocalDate.now())){
+            if(!request.newTargetDate().isAfter(LocalDate.now(clock.withZone(user.zone())))){
                 throw new BadRequestException("New target date must be in the future");
             }
             goal.setTargetDate(request.newTargetDate());
@@ -155,6 +160,7 @@ public class GoalPaceService {
             taskRepository.saveAll(tasks);
         }
         goalRepository.save(goal);
+        eventPublisher.publishEvent(new TaskChangedEvent(user.getId()));
         return getGoalPace(goalId, user);
         
     }
