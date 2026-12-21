@@ -13,7 +13,9 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class RateLimiter {
+    private final RedisStore redisStore;
     private final StringRedisTemplate redis;
+
     private static final RedisScript<Long> INCR_WITH_TTL = RedisScript.of("""
             local n = redis.call("INCR", KEYS[1])
             if n == 1 then
@@ -33,20 +35,11 @@ public class RateLimiter {
     }
 
     public long count(String key) {
-        try {
-            String v = redis.opsForValue().get(key);
-            return v == null ? 0 : Long.parseLong(v);
-        } catch (DataAccessException e) {
-            log.warn("Rate limiter unavailable, failing open: {}", e.getMessage());
-            return 0;
-        }
+        String v = redisStore.safeGet(key);
+        return v == null ? 0L : Long.parseLong(v);
     }
 
     public void reset(String key) {
-        try {
-            redis.delete(key);
-        } catch (DataAccessException e) {
-            log.warn("Rate limiter unavailable: {}", e.getMessage());
-        }
+        redisStore.safeDelete(key);
     }
 }
