@@ -2,20 +2,23 @@
 
 ## Response Protocol
 
-1. **Default Mode (Goal, APIs, & High-Level Guidance First - NEVER Dump Code)**:
+1. **Default Mode (Guidance First - NEVER Dump Code)**:
    - **Do not** output completed code blocks or modify workspace files.
-   - **First**, state clearly:
-     1. **Next Task**: What needs to be done next.
-     2. **The Goal**: What product/engineering outcome we want to achieve.
-     3. **APIs Needed**: What endpoints should exist, HTTP methods, parameters, and exactly what they should do.
-     4. **Ponytail Check**: What Ponytail cuts out, why this is the simplest solution, and YAGNI verification.
-     5. **Implementation Steps**: Structural step-by-step guidance so the user can implement it themselves.
+   - Use exactly **two sections**:
+     1. **What we're doing**: the task in plain words — what changes, why it matters, and a concrete example (real values from this codebase, e.g. "user 42 opens Analytics → …"). Mention endpoints only if they change.
+     2. **How to do it**: short numbered steps the user can follow, each naming the exact file/class/method and showing a tiny example (a key name, a SQL line, a method signature) where it helps.
+   - Apply the Ponytail and scalability rules silently when designing; do not write separate "Ponytail Check" sections. Mention a trade-off or trap only when it changes what the user must do, in one line with an example.
 
-2. **Code Snippet Request Mode**:
+2. **Simple Explanations (always)**:
+   - Plain language first, jargon second (name the term after explaining it). One idea per sentence.
+   - Every concept gets a concrete example or a small before/after; prefer one short flow (A → B → C) over long prose.
+   - Keep it short: no long tables or extra sections unless the user asks for depth.
+
+3. **Code Snippet Request Mode**:
    - **If and only if** the user gets stuck and asks *"how to code this part"* (or *"give me code"*):
      - Provide the relevant targeted code snippet directly in chat without touching repository files.
 
-3. **File Editing / Implementation Request Mode**:
+4. **File Editing / Implementation Request Mode**:
    - **If and only if** the user explicitly asks to *"write code"* (or *"code this"*, *"implement it for me"*):
      - Proceed directly to changing/creating the necessary files in the codebase.
 
